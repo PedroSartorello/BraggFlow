@@ -17,5 +17,6 @@ where you run them. Missing subfolders are created automatically.
 | `setups/`    | Sensor setups saved by the web app (channel name and allowed band)            |
 | `styles/`    | Figure styles saved in the Visualização tab                                     |
 | `figures/`   | Exported figures                                                                |
+| `.braggflow/` | Kept by the web app: the kind (time series or spectrum) of each raw file, so a restart does not read them all again. Safe to delete |
 
 The formats of these files are described in [`docs/data-formats.md`](../docs/data-formats.md).

@@ -1,4 +1,5 @@
 import io
+import json
 from pathlib import Path
 
 import numpy as np
@@ -1463,3 +1464,45 @@ def test_time_unit_reaches_the_processing_and_the_join_preview(webapp):
     normal = client.post("/api/concat/preview", json={"files": arquivos}).get_json()
     em_min = client.post("/api/concat/preview", json={"files": arquivos, "time_unit": "min"}).get_json()
     assert em_min["parts"][0]["duration"] == pytest.approx(normal["parts"][0]["duration"] * 60)
+
+
+# ── tipos dos arquivos guardados entre partidas do servidor ──────────────────
+
+def _lidos_pela_classificacao(monkeypatch):
+    import braggflow.webapp.state as state
+    lidos = []
+    original = state._classify
+    monkeypatch.setattr(state, "_classify", lambda p: (lidos.append(p.name), original(p))[1])
+    return lidos
+
+
+def test_file_kinds_are_kept_on_disk_between_server_starts(webapp, monkeypatch):
+    """Classificar lê cada arquivo: na partida seguinte, só os novos ou mudados são lidos."""
+    dados, client = webapp
+    (dados.raw / "outro.ASC").write_bytes((dados.raw / "ensaio.ASC").read_bytes())
+    lidos = _lidos_pela_classificacao(monkeypatch)
+    primeira = client.get("/api/files").get_json()["files"]
+    assert sorted(lidos) == ["ensaio.ASC", "outro.ASC"]
+    assert (dados.root / ".braggflow" / "tipos.json").is_file()
+
+    lidos.clear()
+    nova = create_app(dados.root, create=False).test_client()        # o servidor reiniciado
+    assert nova.get("/api/files").get_json()["files"] == primeira
+    assert lidos == [], "nada a classificar de novo"
+
+    (dados.raw / "outro.ASC").write_text("Time\tCH1\n0\t1550\n1\t1551\n2\t1552\n", encoding="utf-8")
+    (dados.raw / "ensaio.ASC").unlink()
+    nova = create_app(dados.root, create=False).test_client()
+    caminhos = [f["path"] for f in nova.get("/api/files").get_json()["files"]]
+    assert caminhos == ["data/raw/outro.ASC"] and lidos == ["outro.ASC"], "só o arquivo mudado"
+    guardados = json.loads((dados.root / ".braggflow" / "tipos.json").read_text(encoding="utf-8"))
+    assert list(guardados) == ["data/raw/outro.ASC"], "o apagado sai do arquivo de tipos"
+
+
+def test_a_damaged_kinds_file_only_means_classifying_again(webapp, monkeypatch):
+    dados, client = webapp
+    (dados.root / ".braggflow").mkdir()
+    (dados.root / ".braggflow" / "tipos.json").write_text("{não é json", encoding="utf-8")
+    lidos = _lidos_pela_classificacao(monkeypatch)
+    assert client.get("/api/files").get_json()["files"][0]["kind"] == "timeseries"
+    assert lidos == ["ensaio.ASC"]

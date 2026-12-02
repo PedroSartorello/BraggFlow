@@ -152,6 +152,28 @@ def test_time_in_the_file_can_be_read_in_minutes(app, data_dir):
     expect(app.locator("#file-info")).to_contain_text("54.000")
 
 
+def test_the_project_screen_does_not_wait_for_the_file_list_nor_come_back(app, server):
+    """
+    Com muitos arquivos em data/, a lista leva segundos. A tela de projetos
+    aparece antes, e abrir um projeto nesse meio-tempo não a faz voltar por
+    cima dele quando a lista termina.
+    """
+    novo_projeto(app, "Rápido")
+    adicionar_serie(app, "ensaio_a.asc")
+    expect(app.locator("#save-state")).to_contain_text("salvo às")
+
+    server.atrasos["/api/files"] = 3.0
+    app.reload()
+    expect(app.locator("#gate-projects .gate-row", has_text="Rápido")).to_be_visible(timeout=2000)
+    app.locator("#gate-projects .gate-row", has_text="Rápido").click()
+    expect(app.locator("#project-gate")).to_be_hidden()
+    expect(app.locator("#project-name")).to_have_value("Rápido", timeout=10000)
+    expect(app.locator("#status-text")).to_contain_text("amostras")
+    app.wait_for_timeout(1500)                    # a lista já chegou: nada reabre a tela
+    expect(app.locator("#project-gate")).to_be_hidden()
+    assert arquivos_do_projeto(app) == ["ensaio_a.asc"]
+
+
 def test_switching_projects_does_not_mix_their_files(app):
     novo_projeto(app, "Projeto A")
     adicionar_serie(app, "ensaio_a.asc")

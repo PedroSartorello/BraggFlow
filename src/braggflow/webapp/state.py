@@ -20,7 +20,7 @@ from typing import Callable, Optional
 from braggflow.i18n import tr
 from braggflow.io.processed import channel_quantities, read_processed_csv
 from braggflow.io.reader import classify_file, load_spectra
-from braggflow.paths import resolve_data_dir
+from braggflow.paths import resolve_data_dir, write_text_atomic
 from braggflow.recipe import load_file
 
 
@@ -249,6 +249,68 @@ def _classify(path: Path) -> str:
         return "unknown"
 
 
+class KindStore:
+    """
+    Tipo de cada arquivo bruto (série no tempo ou espectro), guardado também
+    em disco (``data/.braggflow/tipos.json``), pelo caminho, data de
+    modificação e tamanho. Classificar lê o começo de cada arquivo: com
+    milhares deles, a lista da página levava ~10 s a cada vez que o servidor
+    iniciava. Agora só os arquivos novos ou mudados são lidos.
+    """
+    FILE = Path(".braggflow") / "tipos.json"
+
+    def __init__(self, data: DataFolder):
+        self._data = data
+        self._kinds: Optional[dict] = None       # caminho data/... → [mtime_ns, tamanho, tipo]
+        self._changed = False
+        self._lock = threading.Lock()
+
+    @property
+    def path(self) -> Path:
+        return self._data.root / self.FILE
+
+    def _load(self) -> dict:
+        try:
+            dados = json.loads(self.path.read_text(encoding="utf-8"))
+            return dados if isinstance(dados, dict) else {}
+        except (OSError, ValueError):
+            return {}                            # sem o arquivo (ou estragado): classifica de novo
+
+    def get(self, path: Path, info: Optional[os.stat_result] = None) -> str:
+        info = info or path.stat()
+        chave = self._data.rel(path)
+        with self._lock:
+            if self._kinds is None:
+                self._kinds = self._load()
+            guardado = self._kinds.get(chave)
+        if guardado and guardado[:2] == [info.st_mtime_ns, info.st_size]:
+            return guardado[2]
+        tipo = _classify(path)
+        with self._lock:
+            self._kinds[chave] = [info.st_mtime_ns, info.st_size, tipo]
+            self._changed = True
+        return tipo
+
+    def save(self, keep=None) -> None:
+        """Grava o que mudou; ``keep`` (caminhos data/...) tira os arquivos que não existem mais."""
+        with self._lock:
+            if self._kinds is None:
+                return
+            if keep is not None:
+                fora = set(self._kinds) - set(keep)
+                for chave in fora:
+                    del self._kinds[chave]
+                self._changed = self._changed or bool(fora)
+            if not self._changed:
+                return
+            texto = json.dumps(self._kinds, ensure_ascii=False)
+            self._changed = False
+        try:
+            write_text_atomic(self.path, texto)
+        except OSError:
+            pass                                 # sem gravar, a próxima partida só classifica de novo
+
+
 @dataclass
 class AppState:
     data: DataFolder
@@ -257,6 +319,10 @@ class AppState:
     processed: FileCache = field(default_factory=lambda: FileCache(_load_processed, FILE_CACHE_SIZE * 3))
     spectra: FileCache = field(default_factory=lambda: FileCache(SharedAxes(), SPECTRA_CACHE_BYTES,
                                                                  weigh=_spectrum_bytes))
-    kinds: FileCache = field(default_factory=lambda: FileCache(_classify, None))
+    kinds: Optional[KindStore] = None
     results: ResultCache = field(default_factory=ResultCache)
     analyses: ResultCache = field(default_factory=lambda: ResultCache(ANALYSIS_CACHE_SIZE))
+
+    def __post_init__(self):
+        if self.kinds is None:
+            self.kinds = KindStore(self.data)
