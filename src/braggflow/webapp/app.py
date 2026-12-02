@@ -1299,6 +1299,100 @@ def _save_upload(file) -> str:
     return _rel(dest)
 
 
+# ── Renomear um arquivo bruto ────────────────────────────────────────────────
+# O arquivo muda de nome no disco; os projetos que o citam e os CSVs
+# processados dele (um por projeto) acompanham, para nada perder o vínculo.
+
+def _renamed(origem: Path, nome: str) -> str:
+    """O nome novo, limpo e com a extensão do original (digitada ou não)."""
+    nome = nome.strip()
+    if nome.lower().endswith(origem.suffix.lower()):
+        nome = nome[:len(nome) - len(origem.suffix)]
+    base = _safe_name(nome)
+    if not base:
+        raise ValueError(tr("app.renameEmpty"))
+    return base + origem.suffix
+
+
+def _rename_processed(antigo: str, novo: str) -> dict:
+    """Renomeia os CSVs processados (e o JSON) do arquivo em cada pasta de projeto; devolve {antigo: novo}."""
+    processed = _data().processed
+    if not processed.is_dir():
+        return {}
+    de, para = _processed_name({"file": antigo}), _processed_name({"file": novo})
+    trocados = {}
+    for pasta in [processed, *(p for p in processed.iterdir() if p.is_dir())]:
+        for sufixo in ("_processado", "_juntos_processado"):
+            csv = pasta / f"{de}{sufixo}.csv"
+            destino = pasta / f"{para}{sufixo}.csv"
+            if not csv.is_file() or destino.exists():
+                continue                      # nunca sobrescreve um CSV que já está lá
+            csv.rename(destino)
+            if metadata_path_for(csv).is_file() and not metadata_path_for(destino).exists():
+                metadata_path_for(csv).rename(metadata_path_for(destino))
+            trocados[_rel(csv)] = _rel(destino)
+    return trocados
+
+
+def _replace_in_projects(trocas: dict) -> int:
+    """Troca os caminhos em todos os projetos salvos (só valores iguais ao caminho inteiro)."""
+    def trocar(valor):
+        if isinstance(valor, dict):
+            return {k: trocar(v) for k, v in valor.items()}
+        if isinstance(valor, list):
+            return [trocar(v) for v in valor]
+        return trocas.get(valor, valor) if isinstance(valor, str) else valor
+
+    pasta, mudados = _data().projects, 0
+    if not pasta.is_dir():
+        return 0
+    for caminho in pasta.glob("*.json"):
+        try:
+            dados = json.loads(caminho.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue                          # projeto estragado: a lista também o ignora
+        novos = trocar(dados)
+        if novos != dados:
+            write_text_atomic(caminho, json.dumps(novos, indent=2, ensure_ascii=False))
+            mudados += 1
+    return mudados
+
+
+@bp.route("/api/files/rename", methods=["POST"])
+def api_file_rename():
+    """
+    Renomeia um arquivo de data/raw ou data/uploads. Corpo: ``{file, name}``;
+    o nome vale sem a extensão, que fica a do original. Devolve o caminho
+    novo e quantos projetos e CSVs processados acompanharam.
+    """
+    corpo = request.get_json(silent=True) or {}
+    try:
+        origem = _resolve_data_file(str(corpo.get("file", "")))
+        antigo = _rel(origem)
+        if origem.parent not in (_data().raw, _data().uploads) and not any(
+                pasta in origem.parents for pasta in (_data().raw, _data().uploads)):
+            raise ValueError(tr("app.renameOnlyRaw"))
+        destino = origem.with_name(_renamed(origem, str(corpo.get("name", ""))))
+        if destino.name == origem.name:
+            return jsonify({"file": antigo, "projects": 0, "csvs": 0})
+        so_maiusculas = destino.name.lower() == origem.name.lower()   # no Windows, o mesmo arquivo
+        if destino.exists() and not so_maiusculas:
+            raise ValueError(tr("app.renameExists", name=destino.name))
+        # A mesma regra do envio: na raiz, um nome igual ao de um arquivo da
+        # outra pasta (raw x uploads) gravaria o mesmo CSV processado
+        outra = {_data().raw: _data().uploads, _data().uploads: _data().raw}.get(destino.parent)
+        if outra is not None and (outra / destino.name).is_file():
+            raise ValueError(tr("app.renameClash", name=destino.name))
+        novo = _rel(destino)
+        origem.rename(destino)
+        trocas = {antigo: novo, **_rename_processed(antigo, novo)}
+        projetos = _replace_in_projects(trocas)
+        _state().kinds.rename(antigo, novo)
+    except (ValueError, OSError) as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify({"file": novo, "projects": projetos, "csvs": len(trocas) - 1})
+
+
 @bp.route("/api/upload", methods=["POST"])
 def api_upload():
     """

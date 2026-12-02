@@ -27,6 +27,7 @@
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
 </svg>
 
 <div id="project-gate" class="gate hidden" role="dialog" aria-modal="true" aria-labelledby="gate-title">
@@ -128,6 +129,13 @@
 <div id="error-bar" role="alert" aria-live="assertive">
   <span id="error-text"></span>
   <button type="button" id="error-close" aria-label="Fechar aviso" title="Fechar (Esc)" data-i18n-aria-label="error.close" data-i18n-title="error.closeTitle"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+</div>
+
+<!-- Tarefas longas (importar muitos arquivos): roda enquanto espera -->
+<div id="progress" class="hidden" role="status" aria-live="polite">
+  <span class="progress-spin" aria-hidden="true"></span>
+  <span id="progress-text"></span>
+  <span class="progress-track" aria-hidden="true"><span id="progress-bar"></span></span>
 </div>
 
 <div id="sidebar">
@@ -1051,6 +1059,8 @@
           <button type="button" id="btn-evolution-csv" class="btn-secondary btn-sm" data-i18n="common.downloadCsv"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Baixar CSV</button>
           <button type="button" id="btn-evo-event" class="btn-secondary btn-sm"
                   title="Com este botão ligado, clicar no gráfico da evolução marca um evento (troca de meio, injeção…) e arrastar uma linha a move. Esc termina." data-i18n="evo.markEvent" data-i18n-title="evo.markEventTitle">Marcar evento</button>
+          <button type="button" id="btn-evo-select" class="btn-secondary btn-sm"
+                  title="Arraste no gráfico da evolução para escolher um trecho de arquivos; depois tire-os da evolução ou do projeto. Esc cancela." data-i18n="evo.selectRange" data-i18n-title="evo.selectRangeTitle">Selecionar trecho</button>
           <button type="button" id="btn-evolution-figure" class="btn-primary btn-sm" data-i18n="evo.makeFigure">Fazer figura<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
           </div>
         </div>
@@ -1121,6 +1131,12 @@
           (cabeçalho <code>Date:</code> ou hora no nome do arquivo, <code>..._09-30-15-250</code>).
           Marque o λ de referência e clique no vale, no gráfico do espectro acima.</span>
         <div id="evolution-plot"></div>
+        <div class="evo-selection hidden" id="evo-selection">
+          <span id="evo-selection-text"></span>
+          <button type="button" id="btn-evo-sel-exclude" class="btn-secondary btn-sm" data-i18n="evo.selExclude">Tirar da evolução</button>
+          <button type="button" id="btn-evo-sel-remove" class="btn-secondary btn-sm" data-i18n="evo.selRemove">Remover do projeto</button>
+          <button type="button" id="btn-evo-sel-clear" class="btn-link" data-i18n="evo.selClear">Limpar</button>
+        </div>
         <div class="evolution-events" id="evolution-events-box">
           <div class="events-head">
             <strong data-i18n="evo.events">Eventos</strong>

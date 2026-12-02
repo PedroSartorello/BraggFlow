@@ -1506,3 +1506,67 @@ def test_a_damaged_kinds_file_only_means_classifying_again(webapp, monkeypatch):
     lidos = _lidos_pela_classificacao(monkeypatch)
     assert client.get("/api/files").get_json()["files"][0]["kind"] == "timeseries"
     assert lidos == ["ensaio.ASC"]
+
+
+# ── renomear um arquivo bruto ────────────────────────────────────────────────
+
+def _projeto_com_o_ensaio(client, nome="P"):
+    resp = client.post("/api/projects", json={
+        "name": nome, "file": "data/raw/ensaio.ASC",
+        "series": [{"file": "data/raw/ensaio.ASC", "sensors": [], "processing": {}}],
+        "viz_sources": {"series": [f"data/processed/{nome}/ensaio_processado.csv"], "spectra": []},
+    })
+    assert resp.status_code == 200, resp.get_json()
+
+
+def test_renaming_a_file_takes_the_projects_and_processed_csvs_along(webapp):
+    dados, client = webapp
+    _projeto_com_o_ensaio(client, "P")
+    _projeto_com_o_ensaio(client, "Q")
+    assert _process(client, project="P").status_code == 200
+
+    resp = client.post("/api/files/rename", json={"file": "data/raw/ensaio.ASC", "name": "água 30C"})
+    assert resp.status_code == 200, resp.get_json()
+    assert resp.get_json() == {"file": "data/raw/água 30C.ASC", "projects": 2, "csvs": 1}
+    assert (dados.raw / "água 30C.ASC").is_file() and not (dados.raw / "ensaio.ASC").exists()
+    assert (dados.processed / "P" / "água 30C_processado.csv").is_file()
+    assert (dados.processed / "P" / "água 30C_processado.json").is_file()
+
+    for nome in ("P", "Q"):
+        projeto = client.get(f"/api/projects/{nome}").get_json()
+        assert projeto["file"] == "data/raw/água 30C.ASC"
+        assert projeto["series"][0]["file"] == "data/raw/água 30C.ASC"
+    assert client.get("/api/projects/P").get_json()["viz_sources"]["series"] == [
+        "data/processed/P/água 30C_processado.csv"]
+    caminhos = [f["path"] for f in client.get("/api/files").get_json()["files"]]
+    assert caminhos == ["data/raw/água 30C.ASC"]
+
+
+@pytest.mark.parametrize("nome, erro", [
+    ("", "Digite o nome novo"),
+    ("###", "Digite o nome novo"),
+    ("outro", "Já existe um arquivo outro.ASC"),
+])
+def test_a_rename_that_would_lose_or_overwrite_something_is_refused(webapp, nome, erro):
+    dados, client = webapp
+    (dados.raw / "outro.ASC").write_bytes(b"0\t1550\n1\t1551\n")
+    resp = client.post("/api/files/rename", json={"file": "data/raw/ensaio.ASC", "name": nome})
+    assert resp.status_code == 400 and erro in resp.get_json()["error"]
+    assert (dados.raw / "ensaio.ASC").is_file()
+
+
+def test_rename_keeps_the_extension_and_refuses_a_name_taken_in_the_other_folder(webapp):
+    dados, client = webapp
+    dados.uploads.mkdir(parents=True, exist_ok=True)
+    (dados.uploads / "lido.ASC").write_bytes(b"0\t1550\n1\t1551\n")
+    resp = client.post("/api/files/rename", json={"file": "data/raw/ensaio.ASC", "name": "lido.ASC"})
+    assert resp.status_code == 400 and "outra pasta de dados" in resp.get_json()["error"]
+    resp = client.post("/api/files/rename", json={"file": "data/raw/ensaio.ASC", "name": "medida.asc"})
+    assert resp.get_json()["file"] == "data/raw/medida.ASC", "a extensão do original fica"
+
+
+def test_only_raw_and_upload_files_can_be_renamed(webapp):
+    dados, client = webapp
+    _projeto_com_o_ensaio(client)
+    resp = client.post("/api/files/rename", json={"file": "data/projects/P.json", "name": "x"})
+    assert resp.status_code == 400 and "data/raw e data/uploads" in resp.get_json()["error"]

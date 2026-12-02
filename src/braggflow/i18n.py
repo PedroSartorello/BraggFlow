@@ -75,6 +75,12 @@ def field(label: str) -> str:
 MESSAGES = {
     # Biblioteca (pipeline, processamento, sensores): os nomes dos parâmetros
     # ficam como no código, para quem chama a função saber qual corrigir
+    "app.renameEmpty": {"pt": "Digite o nome novo do arquivo.", "en": "Type the new name of the file."},
+    "app.renameExists": {"pt": "Já existe um arquivo {name} nessa pasta.", "en": "There is already a file {name} in that folder."},
+    "app.renameClash": {"pt": "{name} já existe na outra pasta de dados (raw/uploads): os dois gravariam o mesmo CSV processado. Escolha outro nome.",
+                        "en": "{name} already exists in the other data folder (raw/uploads): both would write the same processed CSV. Choose another name."},
+    "app.renameOnlyRaw": {"pt": "Só arquivos de data/raw e data/uploads podem ser renomeados.",
+                          "en": "Only files in data/raw and data/uploads can be renamed."},
     "lib.duplicateNames": {"pt": "Nomes de canal repetidos no setup: {names}. Dê um nome diferente a cada sensor.",
                            "en": "Duplicate channel names in setup: {names}. Give each sensor its own name."},
     "lib.noChannelLeft": {"pt": "Tirar esses canais não deixaria nenhum canal.",

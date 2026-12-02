@@ -38,11 +38,22 @@ function collectSpectrumSettings() {
   return settings;
 }
 
+// Fonte ou fundo escolhido que não está na lista (fora do projeto, ou que
+// não existe mais): entra como opção, para a escolha não se perder ao salvar
+function keepFileOption(sel, path) {
+  if ([...sel.options].some((o) => o.value === path)) return;
+  const existe = shared.rawFiles.some((f) => f.path === path);
+  sel.add(new Option(t(existe ? "transmission.outsideProject" : "transmission.notFound", { name: baseName(path) }), path));
+}
+
 function applySpectrumSettings(settings) {
   document.querySelectorAll("#tab-spectra-sidebar [data-spec]").forEach((el) => {
     const value = settings?.[el.dataset.spec];
     if (el.type === "checkbox") el.checked = Boolean(value);
-    else el.value = value ?? "";
+    else {
+      if (el.classList.contains("spec-file-select") && value) keepFileOption(el, value);
+      el.value = value ?? "";
+    }
   });
   syncSpectrumFields();
   $("card-transmission").open = syncTransmissionState();   // aberto só quando está em uso
@@ -74,14 +85,15 @@ export function saveCurrentSpectrumState() {
   }
 }
 
-// Fonte e fundo: qualquer espectro já enviado (no preparo por arquivo, menos o
-// próprio). As listas só são refeitas quando mudam (arquivos ou idioma): com
-// milhares de espectros, refazê-las a cada espectro aberto travava a página
+// Fonte e fundo: os espectros do projeto (no preparo por arquivo, menos o
+// próprio); os de outros projetos ficam de fora. Um escolhido antes, fora do
+// projeto, continua na lista marcado como tal (ver keepFileOption). As
+// listas só são refeitas quando mudam (arquivos ou idioma): com milhares de
+// espectros, refazê-las a cada espectro aberto travava a página
 let fileSelectKey = null;
 function fillSpectrumFileSelects() {
-  const disponiveis = shared.rawFiles.filter((f) => f.kind === "spectrum").map((f) => f.path);
   const proprio = spectraCommon.on ? "" : shared.currentSpectrumFile || "";
-  const paths = [...new Set([...projectSpectraPaths(), ...disponiveis])];
+  const paths = projectSpectraPaths();
   const chave = `${t("common.none")}\n${paths.join("\n")}`;
   const refazer = chave !== fileSelectKey;
   fileSelectKey = chave;
@@ -91,9 +103,7 @@ function fillSpectrumFileSelects() {
       sel.innerHTML = "";
       sel.add(new Option(t("common.none"), ""));
       paths.forEach((path) => sel.add(new Option(shortName(path), path)));
-      if (atual && !paths.includes(atual)) {
-        sel.add(new Option(t("transmission.notFound", { name: baseName(atual) }), atual));   // escolhido antes, fora da lista
-      }
+      if (atual && !paths.includes(atual)) keepFileOption(sel, atual);
       sel.value = atual;
       sel.dataset.own = "";
     }
@@ -449,6 +459,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if (picking) setPicking(false);
     if (markingEvents) setMarkingEvents(false);
+    if (selectingRange || selectedFiles.length) { clearRange(); setSelectingRange(false); }
     return;
   }
   // ← → percorrem os espectros (na ordem da evolução), fora dos campos de texto
@@ -822,6 +833,9 @@ async function runEvolution() {
     if (!resp.ok) throw new Error(data.error || t("evo.error"));
     evolution = data;
     lastEvolutionKey = evolutionKey(payload);
+    rangeDrag = selectedRange = null;
+    selectedFiles = [];
+    renderSelectionBar();
     markStale("evolution-plot");
     $("evolution-status").classList.remove("status-error");
     showError("");
@@ -877,8 +891,122 @@ function focusShapes() {
 function renderFocusMark() {
   const gd = $("evolution-plot");
   if (!evolution || !gd.layout) return;
-  Plotly.relayout(gd, { shapes: [...eventShapes(), ...focusShapes()] });
+  Plotly.relayout(gd, { shapes: [...eventShapes(), ...focusShapes(), ...rangeShapes()] });
 }
+
+// ── Trecho de arquivos escolhido no gráfico: tirar da evolução ou do projeto
+let selectingRange = false;
+let rangeDrag = null;          // {x0, x1} enquanto arrasta
+let selectedRange = null;      // {x0, x1} depois de soltar
+let selectedFiles = [];        // os arquivos dentro do trecho, na ordem da evolução
+
+// Depois das linhas dos eventos (o arraste delas usa os índices) e dos anéis
+const rangeShapes = () => {
+  const r = rangeDrag || selectedRange;
+  if (!r) return [];
+  return [{ type: "rect", xref: "x", yref: "paper", x0: Math.min(r.x0, r.x1), x1: Math.max(r.x0, r.x1),
+            y0: 0, y1: 1, fillcolor: "rgba(26, 78, 138, .12)", line: { width: 1, color: "rgba(26, 78, 138, .5)" } }];
+};
+
+function setSelectingRange(on) {
+  selectingRange = Boolean(on && evolution);
+  if (selectingRange && markingEvents) setMarkingEvents(false);
+  $("btn-evo-select").classList.toggle("on", selectingRange);
+  $("evolution-plot").classList.toggle("selecting", selectingRange);
+  renderSelectionBar();
+}
+
+function clearRange() {
+  rangeDrag = selectedRange = null;
+  selectedFiles = [];
+  renderFocusMark();
+  renderSelectionBar();
+}
+
+function renderSelectionBar() {
+  const n = selectedFiles.length;
+  $("evo-selection").classList.toggle("hidden", !selectingRange && !n);
+  setText($("evo-selection-text"), n ? "evo.selectedCount" : "evo.selHint",
+          n ? { n, first: baseName(selectedFiles[0]), last: baseName(selectedFiles[n - 1]) } : {});
+  ["btn-evo-sel-exclude", "btn-evo-sel-remove"].forEach((id) => { $(id).disabled = !n; });
+}
+
+// x do ponteiro no gráfico da evolução (null fora da área dos eixos)
+function plotX(ev) {
+  const gd = $("evolution-plot");
+  const xa = gd._fullLayout?.xaxis, ya = gd._fullLayout?.yaxis;
+  if (!xa || !ya) return null;
+  const r = gd.getBoundingClientRect();
+  const px = ev.clientX - r.left - xa._offset, py = ev.clientY - r.top - ya._offset;
+  if (px < 0 || px > xa._length || py < 0 || py > ya._length) return null;
+  return xa.p2l(px);
+}
+
+$("evolution-plot").addEventListener("mousedown", (ev) => {
+  if (!selectingRange || ev.button !== 0) return;
+  const x = plotX(ev);
+  if (x === null) return;
+  ev.stopPropagation();               // nem zoom, nem abrir o espectro do ponto
+  ev.preventDefault();
+  rangeDrag = { x0: x, x1: x };
+  selectedRange = null;
+  renderFocusMark();
+}, true);
+
+window.addEventListener("mousemove", (ev) => {
+  if (!rangeDrag) return;
+  const gd = $("evolution-plot");
+  const xa = gd._fullLayout?.xaxis;
+  if (!xa) return;
+  const r = gd.getBoundingClientRect();
+  const px = Math.min(Math.max(ev.clientX - r.left - xa._offset, 0), xa._length);   // presa aos eixos
+  rangeDrag.x1 = xa.p2l(px);
+  renderFocusMark();
+});
+
+window.addEventListener("mouseup", () => {
+  if (!rangeDrag) return;
+  const lo = Math.min(rangeDrag.x0, rangeDrag.x1), hi = Math.max(rangeDrag.x0, rangeDrag.x1);
+  rangeDrag = null;
+  selectedFiles = evolution.files.filter((f) => {
+    const x = evolutionX(f);
+    return x >= lo && x <= hi;
+  }).map((f) => f.file);
+  selectedRange = selectedFiles.length ? { x0: lo, x1: hi } : null;
+  renderFocusMark();
+  renderSelectionBar();
+});
+
+// Tira do projeto (os arquivos continuam em data/); o desfazer traz de volta
+function removeSpectraFromProject(paths) {
+  paths.forEach((path) => { delete spectraState[path]; });
+  if (!(shared.currentSpectrumFile in spectraState)) shared.currentSpectrumFile = projectSpectraPaths()[0] || null;
+  markProjectDirty();
+  renderSpectraFiles();
+  if (shared.currentSpectrumFile) selectSpectrumFile(shared.currentSpectrumFile).catch((err) => showError(err.message));
+  else Plotly.purge($("spectra-plot"));
+}
+
+$("btn-evo-select").addEventListener("click", () => {
+  if (!evolution) { showError(t("evo.calculateFirst")); return; }
+  setSelectingRange(!selectingRange);
+});
+$("btn-evo-sel-exclude").addEventListener("click", () => {
+  const n = selectedFiles.length;
+  setExcluded([...selectedFiles], true);
+  clearRange();
+  setSelectingRange(false);
+  setText($("spectra-status"), "evo.selExcluded", { n });
+});
+$("btn-evo-sel-remove").addEventListener("click", () => {
+  const arquivos = [...selectedFiles];
+  clearRange();
+  setSelectingRange(false);
+  removeSpectraFromProject(arquivos);
+  setText($("spectra-status"), "evo.selRemoved", { n: arquivos.length });
+});
+$("btn-evo-sel-clear").addEventListener("click", () => { clearRange(); setSelectingRange(false); });
+onLanguageChange(renderSelectionBar);
 
 function renderEvolution() {
   if (!evolution) return;
@@ -903,7 +1031,7 @@ function renderEvolution() {
     separators: plotSeparators(),
     margin: { l: 60, r: 20, t: eventos.length ? 44 : 30, b: 45 },
     // Um evento = uma linha e a sua legenda, nos mesmos índices (o arraste usa isso)
-    shapes: [...eventShapes(), ...focusShapes()],
+    shapes: [...eventShapes(), ...focusShapes(), ...rangeShapes()],
     annotations: eventos.map(({ x, e }) => ({
       x, y: 1, xref: "x", yref: "paper", yanchor: "bottom", showarrow: false,
       text: textoPlotly(e.label), font: { size: 11, color: e.color },
@@ -1058,6 +1186,7 @@ $("spectra-evolution").addEventListener("change", (e) => {
   markProjectDirty();
   if (campo === "y" || campo === "x") {
     $("viz-evo-y").value = $("evo-y").value;
+    if (campo === "x") { rangeDrag = selectedRange = null; selectedFiles = []; renderSelectionBar(); }   // outra escala
     renderEvolution();
     return;
   }
@@ -1178,6 +1307,7 @@ function syncEventTool() {
 
 function setMarkingEvents(on) {
   markingEvents = on && Boolean(evolution?.start);
+  if (markingEvents && selectingRange) setSelectingRange(false);
   $("btn-evo-event").classList.toggle("on", markingEvents);
   $("evolution-plot").classList.toggle("marking", markingEvents);
   setText($("evolution-events-hint"), markingEvents ? "evo.eventsHintMarking" : "evo.eventsHint");

@@ -261,6 +261,25 @@ button { font-family: var(--font); cursor: pointer; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* ── Progresso de tarefas longas (importar muitos arquivos) ──────────── */
+#progress {
+  position: fixed; z-index: 44; left: 50%; bottom: 24px; transform: translateX(-50%);
+  width: min(420px, calc(100vw - 32px)); display: grid; grid-template-columns: auto 1fr;
+  gap: 8px 10px; align-items: center; padding: 10px 14px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: var(--shadow-md); font-size: 13px; color: var(--text);
+}
+#progress .progress-spin {
+  width: 16px; height: 16px; border: 2px solid var(--border-strong); border-top-color: var(--accent);
+  border-radius: 50%; animation: spin .8s linear infinite;
+}
+#progress .progress-track {
+  grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--accent-soft); overflow: hidden;
+}
+#progress-bar { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+#progress.indeterminate #progress-bar { width: 30%; animation: progress-slide 1.2s ease-in-out infinite; }
+@keyframes progress-slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+
 .hidden { display: none !important; }
 
 /* ── Começo vazio: soltar arquivos ou escolher um já enviado ─────────── */
@@ -435,7 +454,7 @@ body.no-series #status-details { display: none !important; }
 .file-list { display: flex; flex-direction: column; gap: 2px; }
 .file-list:empty::after { content: "Nenhum arquivo."; font-size: 12px; color: var(--muted); }
 .file-row {
-  display: grid; grid-template-columns: auto 1fr auto auto; gap: 7px; align-items: center;
+  display: grid; grid-template-columns: auto 1fr auto auto auto; gap: 7px; align-items: center;
   padding: 4px 6px; border-radius: 7px; border: 1px solid transparent;
 }
 .file-row:hover { background: var(--bg); }
@@ -451,6 +470,27 @@ body.no-series #status-details { display: none !important; }
   border: 1px solid transparent; background: transparent; color: var(--muted);
 }
 .file-row .file-remove:hover { background: var(--danger-bg); color: var(--danger); }
+/* Renomear: aparece com o ponteiro ou o foco na linha */
+.file-row .file-rename {
+  width: 20px; height: 20px; border-radius: 6px; border: 1px solid transparent;
+  background: transparent; color: var(--muted); opacity: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.file-row:hover .file-rename, .file-row:focus-within .file-rename { opacity: 1; }
+.file-row .file-rename:hover { background: var(--accent-soft); color: var(--accent); }
+.file-rename .icon { width: 12px; height: 12px; }
+.file-rename-input {
+  min-width: 0; width: 100%; font: inherit; font-size: 12px; padding: 1px 5px;
+  border: 1px solid var(--accent); border-radius: 5px; background: var(--surface); color: var(--text);
+}
+/* Trecho escolhido no gráfico da evolução */
+#evolution-plot.selecting { cursor: col-resize; }
+.evo-selection {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0;
+  padding: 6px 10px; border: 1px solid var(--accent); border-radius: 8px;
+  background: var(--accent-soft); font-size: 12.5px;
+}
+.evo-selection #evo-selection-text { flex: 1; min-width: 160px; }
 .concat-list { display: flex; flex-direction: column; gap: 4px; }
 .concat-row {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 6px;

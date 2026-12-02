@@ -415,6 +415,15 @@ def test_raw_spectrum_becomes_transmission_with_source_and_dark(lmr, app):
 
     expect(app.locator("#transmission-state")).to_have_text("não usada")
     app.locator("#card-transmission > summary").click()        # recolhido enquanto não é usado
+    opcoes = app.locator('[data-spec="reference_file"] option').evaluate_all("os => os.map((o) => o.value)")
+    assert opcoes == ["", "data/raw/bruto_amostra.txt"], "só os espectros do projeto, nada de outros"
+    app.locator("#tab-spectra-sidebar details.advanced > summary").click()
+    for nome in ("bruto_fonte.txt", "bruto_fundo.txt"):     # fonte e fundo entram no projeto
+        app.check(f'.pick-spectrum[value="data/raw/{nome}"]')
+    app.click("#btn-add-spectra")
+    expect(app.locator("#spectra-files .file-name")).to_have_count(3)
+    if not app.locator("#card-transmission").evaluate("(d) => d.open"):
+        app.locator("#card-transmission > summary").click()
     app.select_option('[data-spec="reference_file"]', "data/raw/bruto_fonte.txt")
     app.select_option('[data-spec="dark_file"]', "data/raw/bruto_fundo.txt")
     expect(app.locator("#transmission-state")).to_have_text("fonte e fundo")
@@ -595,6 +604,107 @@ def test_the_evolution_csv_is_downloaded_and_opens_as_a_time_series(pasta_lmr, a
     assert {"λ", "Δλ", "FWHM"} <= set(nomes)
     app.click("#btn-process")
     expect(app.locator("#status-text")).to_contain_text("CSV salvo")
+
+
+def pixel_do_arquivo(page: Page, indice: int) -> tuple[float, float]:
+    """Pixel do ``indice``-ésimo ponto da evolução, na meia altura do gráfico."""
+    return page.evaluate("""(i) => {
+        const gd = document.getElementById('evolution-plot');
+        gd.scrollIntoView({block: 'center'});
+        const xa = gd._fullLayout.xaxis, ya = gd._fullLayout.yaxis, r = gd.getBoundingClientRect();
+        return [r.left + xa._offset + xa.l2p(gd.data[0].x[i]), r.top + ya._offset + ya._length / 2];
+    }""", indice)
+
+
+def arrastar_entre(page: Page, de: tuple, ate: tuple) -> None:
+    page.mouse.move(*de)
+    page.mouse.down()
+    page.mouse.move(*ate, steps=6)
+    page.mouse.up()
+
+
+def test_a_range_of_the_evolution_leaves_it_or_the_project(pasta_lmr, app):
+    novo_projeto(app, "Trecho")
+    app.click('#tabs .tab[data-tab="spectra"]')
+    app.locator("#spectra-empty-files .empty-folder").click()
+    preparar_lmr(app)
+    expect(app.locator("#evolution-status")).to_contain_text("3 espectro(s)")
+
+    app.click("#btn-evo-select")
+    expect(app.locator("#evo-selection-text")).to_contain_text("Arraste no gráfico")
+    x2, y = pixel_do_arquivo(app, 1)
+    x3, _ = pixel_do_arquivo(app, 2)
+    arrastar_entre(app, (x2 - 8, y), (x3 + 8, y))                 # o 2º e o 3º
+    expect(app.locator("#evo-selection-text")).to_contain_text("2 arquivo(s) no trecho")
+    expect(app.locator("#evo-selection-text")).to_contain_text(pasta_lmr[1].name)
+
+    app.click("#btn-evo-sel-exclude")
+    expect(app.locator("#spectra-files .file-row.excluded")).to_have_count(2)
+    expect(app.locator("#evo-selection")).to_be_hidden()
+    expect(app.locator("#spectra-status")).to_contain_text("2 arquivo(s) fora da evolução")
+    app.click("#btn-evo-restore")
+    expect(app.locator("#evolution-status")).to_contain_text("3 espectro(s)")
+
+    app.click("#btn-evo-select")
+    x1, y = pixel_do_arquivo(app, 0)
+    x2, _ = pixel_do_arquivo(app, 1)
+    arrastar_entre(app, (x1 - 8, y), (x2 + 8, y))                 # o 1º e o 2º
+    expect(app.locator("#evo-selection-text")).to_contain_text("2 arquivo(s) no trecho")
+    app.click("#btn-evo-sel-remove")
+    expect(app.locator("#spectra-files .file-name")).to_have_count(1)
+    expect(app.locator("#spectra-status")).to_contain_text("removido(s) do projeto")
+    assert all(p.is_file() for p in pasta_lmr), "remover do projeto não apaga do disco"
+
+    app.wait_for_timeout(700)
+    app.locator("body").click(position={"x": 5, "y": 400})
+    app.keyboard.press("Control+z")                                 # volta tudo
+    expect(app.locator("#spectra-files .file-name")).to_have_count(3)
+
+
+def test_a_file_is_renamed_on_disk_from_the_file_list(app, data_dir):
+    novo_projeto(app, "Renomear")
+    adicionar_serie(app, "ensaio_a.asc")
+    app.click("#btn-process")
+    expect(app.locator("#status-text")).to_contain_text("CSV salvo")
+
+    linha = app.locator("#series-files .file-row").first
+    linha.hover()
+    linha.locator(".file-rename").click()
+    campo = linha.locator(".file-rename-input")
+    expect(campo).to_have_value("ensaio_a")                          # sem a extensão
+    campo.fill("água 30C")
+    campo.press("Enter")
+    expect(app.locator("#series-files .file-name")).to_have_text(["água 30C.asc"])
+    expect(app.locator("#status-text")).to_contain_text("ensaio_a.asc agora se chama água 30C.asc")
+    assert (data_dir / "raw" / "água 30C.asc").is_file() and not (data_dir / "raw" / "ensaio_a.asc").exists()
+    assert (data_dir / "processed" / "Renomear" / "água 30C_processado.csv").is_file()
+
+    app.reload()                                                    # o projeto salvo já tem o nome novo
+    abrir_projeto(app, "Renomear")
+    assert arquivos_do_projeto(app) == ["água 30C.asc"]
+
+    linha = app.locator("#series-files .file-row").first
+    linha.hover()
+    linha.locator(".file-rename").click()
+    linha.locator(".file-rename-input").fill("outro nome")
+    linha.locator(".file-rename-input").press("Escape")             # Esc desiste
+    assert arquivos_do_projeto(app) == ["água 30C.asc"]
+
+
+def test_importing_many_files_shows_progress_until_the_list_appears(app, server, data_dir, tmp_path):
+    origem = (data_dir / "raw" / "ensaio_a.asc").read_bytes()
+    arquivos = []
+    for i in range(30):                                             # dois lotes de envio
+        caminho = tmp_path / f"parte_{i:02d}.asc"
+        caminho.write_bytes(origem)
+        arquivos.append(caminho)
+    server.atrasos["/api/upload"] = 1.0
+    novo_projeto(app, "Muitos")
+    app.set_input_files("#series-empty .dropzone-input", arquivos)
+    expect(app.locator("#progress")).to_be_visible()
+    expect(app.locator("#progress-text")).to_contain_text("Enviando")
+    expect(app.locator("#progress")).to_be_hidden(timeout=30000)
+    expect(app.locator("#series-files .file-name")).to_have_count(30)
 
 
 def test_evolution_becomes_a_figure(pasta_lmr, app):

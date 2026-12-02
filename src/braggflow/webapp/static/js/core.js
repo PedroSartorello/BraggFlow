@@ -261,6 +261,20 @@ document.addEventListener("change", (e) => {
   if (campo && $(campo).getAttribute("aria-invalid")) markField($(campo), fieldProblem($(campo)));
 });
 
+// Aviso de progresso de tarefas longas (importar muitos arquivos): gira
+// enquanto espera; com `fraction` (0 a 1), a barra mostra quanto já foi
+export function showProgress(key, vars = {}, fraction = null) {
+  setText($("progress-text"), key, vars);
+  $("progress").classList.toggle("indeterminate", fraction == null);
+  $("progress-bar").style.width = fraction == null ? ""
+    : `${Math.round(100 * Math.min(1, Math.max(0, fraction)))}%`;
+  $("progress").classList.remove("hidden");
+}
+
+export function hideProgress() {
+  $("progress").classList.add("hidden");
+}
+
 export function setBusy(busy) {
   $("btn-process").disabled = busy;
   $("spinner").style.display = busy ? "block" : "none";

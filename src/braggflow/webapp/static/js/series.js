@@ -3,7 +3,7 @@
 
 import {
   $, appendReadoutNote, checkFields, fmtNum, fmtSig, hintHtml, markStale, plotSeparators, setBusy,
-  saveBlob, setPlain, setReadout, setText, showError, showFixField, syncCardStyles,
+  hideProgress, saveBlob, setPlain, setReadout, setText, showError, showFixField, showProgress, syncCardStyles,
 } from "./core.js";
 import { onLanguageChange, t } from "./i18n.js";
 import { baseName, fileKind, projectSeriesPaths, seriesOrder, seriesState, seriesStateFor, shared, shortName } from "./state.js";
@@ -947,14 +947,25 @@ export async function uploadFiles(fileList) {
     return;
   }
   showError("");
+  try {
+    await sendFiles(arquivos, ignorados);
+  } finally {
+    hideProgress();
+  }
+}
+
+// Envia em lotes e põe no projeto, com o aviso de progresso à vista: com
+// centenas de arquivos, a tela ficava parada até a lista aparecer de uma vez
+async function sendFiles(arquivos, ignorados) {
   const enviados = [];
   const erros = [];
   for (let i = 0; i < arquivos.length; i += UPLOAD_BATCH) {
     const lote = arquivos.slice(i, i + UPLOAD_BATCH);
-    [$("status-text"), $("spectra-status")].forEach((el) => {
-      if (arquivos.length > 1) setText(el, "upload.sendingMany", { done: Math.min(i + lote.length, arquivos.length), total: arquivos.length });
-      else setText(el, "upload.sendingOne", { name: lote[0].file.name });
-    });
+    const progresso = arquivos.length > 1
+      ? ["upload.sendingMany", { done: Math.min(i + lote.length, arquivos.length), total: arquivos.length }]
+      : ["upload.sendingOne", { name: lote[0].file.name }];
+    [$("status-text"), $("spectra-status")].forEach((el) => setText(el, ...progresso));
+    showProgress(...progresso, i / arquivos.length);
     const form = new FormData();
     lote.forEach(({ file, path }) => form.append("file", file, path));
     try {
@@ -968,6 +979,7 @@ export async function uploadFiles(fileList) {
     }
   }
 
+  showProgress("upload.reading", { n: enviados.length });
   await loadFileList();
   await addFilesAndShow(enviados);
   if (ignorados) appendReadoutNote($("spectra-status"), "upload.skipped", { n: ignorados });
