@@ -2,10 +2,10 @@
 // picos e vales e a evolução do vale entre arquivos.
 
 import {
-  $, checkFields, fmtNum, hintHtml, icon, markStale, plotSeparators, setHtml, setPlain, setReadout, setText,
-  showError, showFixField, toCsv,
+  $, checkFields, fmtNum, hintHtml, icon, markStale, plotSeparators, saveBlob, setHtml, setPlain, setReadout,
+  setText, showError, showFixField, toCsv,
 } from "./core.js";
-import { onLanguageChange, t } from "./i18n.js";
+import { decimalSeparator, onLanguageChange, t } from "./i18n.js";
 import {
   baseName, commonSpectrumSettings, defaultSpectrumSettings, editedSpectrumSettings,
   projectSpectraPaths, referenceSpectra, shared, shortName, spectraCommon, spectraState,
@@ -1070,11 +1070,50 @@ $("spectra-evolution").addEventListener("toggle", () => {
 $("evolution-table-box").addEventListener("toggle", () => {
   if (evolution && $("evolution-table-box").open) renderEvolutionTable();
 });
+// CSV da evolução para ler de volta, na aba Séries temporais ou numa
+// planilha: o tempo em segundos na primeira coluna ("Time [s]"; sem horário
+// nos arquivos, "Time" é o número do espectro), os números completos e sem
+// separador de milhar, e a unidade de cada coluna entre colchetes, como nos
+// CSVs processados. Arquivo, horário e evento vêm no fim, como texto.
+function evolutionCsv() {
+  const dec = decimalSeparator();
+  const numero = (v) => (v === null || v === undefined || !Number.isFinite(v) ? ""
+    : String(Number(v.toPrecision(12))).replace(".", dec));
+  const comTempo = evolution.x === "time";
+  const comVertice = evolution.locate && evolution.locate !== "vertex";
+  const unidade = evolution.unit ? ` [${evolution.unit}]` : "";
+  const altura = t(evolution.kind === "max" ? "evo.csv.height" : "evo.csv.depth");
+  const colunas = [comTempo ? "Time [s]" : "Time"];
+  evolution.tracks.forEach((_, j) => {
+    const n = evolution.tracks.length > 1 ? ` ${j + 1}` : "";
+    colunas.push(`λ${n} [nm]`, `Δλ${n} [nm]`, `${t("evo.csv.intensity")}${n}${unidade}`,
+                 `${altura}${n}${unidade}`, `FWHM${n} [nm]`);
+    if (comVertice) colunas.push(`${t("evo.csv.vertex")}${n} [nm]`);
+  });
+  const comEventos = evolutionEvents.length && evolution.start;
+  colunas.push(t("evo.col.file"), t("evo.col.recorded"));
+  if (comEventos) colunas.push(t("evo.col.event"));
+
+  const linhas = evolution.files.map((f, i) => {
+    const linha = [numero(comTempo ? f.elapsed_s : i + 1)];
+    evolution.tracks.forEach((trilha) => {
+      const p = trilha.points[i] || {};
+      linha.push(numero(p.wavelength), numero(p.delta), numero(p.intensity), numero(p.prominence), numero(p.fwhm));
+      if (comVertice) linha.push(numero(p.vertex));
+    });
+    linha.push(baseName(f.file), f.acquired ? f.acquired.replace("T", " ") : "");
+    if (comEventos) {
+      const antes = evolutionEvents.filter((e) => elapsedOf(e) <= f.elapsed_s);
+      linha.push(antes.length ? antes[antes.length - 1].label || t("evo.noLabel") : "");
+    }
+    return linha;
+  });
+  return toCsv([colunas, ...linhas]);
+}
+
 $("btn-evolution-csv").addEventListener("click", () => {
   if (!evolution) { showError(t("evo.calculateFirst")); return; }
-  const linhas = evolutionRows();
-  const colunas = Object.keys(linhas[0]);
-  baixarCsv(toCsv([colunas, ...linhas.map((l) => colunas.map((c) => l[c]))]), "evolucao_espectros.csv");
+  baixarCsv(evolutionCsv(), "evolucao_espectros.csv");
 });
 
 // ── Eventos da evolução: trocas de meio, injeções… ───────────────────────────
