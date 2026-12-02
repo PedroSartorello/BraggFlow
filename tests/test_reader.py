@@ -353,3 +353,19 @@ def test_a_point_decimal_file_with_a_comma_in_text_stays_point(tmp_path):
 	linhas = ["Time\tCH1\tObs"] + [f"{i}.5\t1550.1\tok" for i in range(5)] + ["5.5\t1550.2\t1,2"]
 	data = load_interrogator_file(_write(tmp_path, "\n".join(linhas) + "\n"))
 	np.testing.assert_allclose(data.time, [0.5, 1.5, 2.5, 3.5, 4.5, 5.5])
+
+
+
+def test_the_evolution_csv_of_the_spectra_tab_reads_as_a_time_series(tmp_path):
+	"""O CSV que a aba Espectros baixa da evolução abre na aba Séries temporais."""
+	p = _write(tmp_path, "Time [s];λ [nm];Δλ [nm];Intensidade [%];Profundidade [%];FWHM [nm];Arquivo;Gravado;Evento\n"
+	                     "0;870,0123456;0;61,25;38,75;30,1;a.txt;2026-10-13 09:30:15.250;Ar\n"
+	                     "75,5;866,01;-3,9923456;60,5;39,5;30,3;b.txt;2026-10-13 09:31:30.750;Água\n"
+	                     "151;;;;;;c.txt;2026-10-13 09:32:46.250;Água\n", "evolucao_espectros.csv")
+	assert classify_file(p) == "timeseries"
+	dados = load_interrogator_file(p)
+	assert dados.channels == ["λ [nm]", "Δλ [nm]", "Intensidade [%]", "Profundidade [%]", "FWHM [nm]"]
+	assert dados.units == ["nm", "nm", "%", "%", "nm"]
+	np.testing.assert_allclose(dados.time, [0.0, 75.5, 151.0])
+	np.testing.assert_allclose(dados.signals[:2, 0], [870.0123456, 866.01])
+	assert np.isnan(dados.signals[2]).all(), "espectro sem vale: linha vazia, não erro"

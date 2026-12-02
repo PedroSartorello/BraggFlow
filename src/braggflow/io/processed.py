@@ -46,9 +46,22 @@ def csv_header(channels, units) -> str:
 
 
 def write_processed_csv(target, time, signals, channels, units) -> None:
-    """Writes the processed CSV (time, then one column per channel) to a path or open file."""
+    """
+    Writes the processed CSV (time, then one column per channel) to a path or
+    open file, in UTF-8: channel names such as "λ" or "Δλ ref" do not fit the
+    Windows default encoding (cp1252), and the readers expect UTF-8.
+    """
     data = np.hstack((np.asarray(time, dtype=float).reshape(-1, 1), signals))
-    np.savetxt(target, data, delimiter=",", header=csv_header(channels, units), comments="")
+    np.savetxt(target, data, delimiter=",", header=csv_header(channels, units), comments="",
+               encoding="utf-8")
+
+
+def _read_csv(path, **kwargs) -> pd.DataFrame:
+    """UTF-8; CSVs written before it was enforced may be in cp1252 (Windows)."""
+    try:
+        return pd.read_csv(path, encoding="utf-8", **kwargs)
+    except UnicodeDecodeError:
+        return pd.read_csv(path, encoding="cp1252", **kwargs)
 
 
 def metadata_path_for(csv_path) -> Path:
@@ -58,7 +71,7 @@ def metadata_path_for(csv_path) -> Path:
 
 def read_processed_header(path) -> Tuple[list, Dict[str, Optional[str]]]:
     """Channel names (without units) and their units, reading only the header."""
-    header = pd.read_csv(path, nrows=0)
+    header = _read_csv(path, nrows=0)
     names, units = [], {}
     for col in header.columns:
         name, unit = split_unit(col)
@@ -88,7 +101,7 @@ def read_processed_csv(path) -> Tuple[pd.DataFrame, Dict[str, Optional[str]], Op
     units : dict mapping each channel name to its unit (None if unknown).
     metadata : the JSON sidecar content, or None.
     """
-    df = pd.read_csv(path)
+    df = _read_csv(path)
     names = [split_unit(c) for c in df.columns]
     df.columns = [name for name, _ in names]
     if "Time" not in df.columns:

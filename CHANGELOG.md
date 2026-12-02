@@ -432,3 +432,12 @@ itself did not change: the same input gives the same output as before.
   - A marker time of "nan" or "inf" is refused.
   - In "todos os do 1º arquivo", two initial extrema at the same wavelength no
     longer make the automatic maximum jump zero.
+- "Baixar CSV" of the evolution between files (and of the peaks and valleys)
+  did nothing: the download helper was not imported in the Espectros tab.
+  The evolution CSV is now made to be read back, also in the Séries
+  temporais tab: `Time [s]` first, full numbers without thousands
+  separators, units in brackets (`λ [nm]`), and file, recording time and
+  event as text at the end. The table on screen is unchanged.
+- On Windows the processed CSV was written in cp1252, so a channel named
+  "λ" or "Δλ ref" made processing fail with an internal error. It is written
+  in UTF-8 (`write_processed_csv`); older CSVs in cp1252 are still read.

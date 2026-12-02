@@ -186,3 +186,21 @@ def test_library_errors_follow_the_language_of_the_request():
         apply_moving_average_filter(sinal, 10)
     with use_language("en"), pytest.raises(ValueError, match="must not be greater than the number of samples"):
         apply_moving_average_filter(sinal, 10)
+
+
+def test_greek_channel_names_are_written_in_utf8_and_read_back(tmp_path):
+    """Em cp1252 (o padrão do Windows), "λ" derrubava a gravação do CSV processado."""
+    from braggflow.io.processed import write_processed_csv
+    caminho = tmp_path / "evolucao_processado.csv"
+    write_processed_csv(caminho, np.array([0.0, 1.0]), np.array([[870.0, 0.0], [866.0, -4.0]]),
+                        ["λ", "Δλ ref"], ["nm", "nm"])
+    assert caminho.read_bytes().decode("utf-8").startswith("Time [s],λ [nm],Δλ ref [nm]")
+    df, units, _ = read_processed_csv(caminho)
+    assert list(df.columns) == ["Time", "λ", "Δλ ref"] and units == {"λ": "nm", "Δλ ref": "nm"}
+
+
+def test_an_older_processed_csv_in_cp1252_is_still_read(tmp_path):
+    caminho = tmp_path / "antigo_processado.csv"
+    caminho.write_bytes("Time [s],Pressão [nm]\n0,1550.1\n".encode("cp1252"))
+    df, units, _ = read_processed_csv(caminho)
+    assert list(df.columns) == ["Time", "Pressão"] and units == {"Pressão": "nm"}

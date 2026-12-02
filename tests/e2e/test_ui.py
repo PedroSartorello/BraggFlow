@@ -546,6 +546,35 @@ def test_evolution_point_opens_its_spectrum_and_can_leave_the_evolution(pasta_lm
     expect(app.locator("#spectra-files .file-row.selected .file-name")).to_have_text(pasta_lmr[1].name)
 
 
+def test_the_evolution_csv_is_downloaded_and_opens_as_a_time_series(pasta_lmr, app, tmp_path):
+    """Baixar o CSV da evolução e abri-lo na aba Séries temporais: λ, Δλ… viram canais no tempo."""
+    novo_projeto(app, "Evolução em CSV")
+    app.click('#tabs .tab[data-tab="spectra"]')
+    app.locator("#spectra-empty-files .empty-folder").click()
+    preparar_lmr(app)
+    expect(app.locator("#evolution-status")).to_contain_text("3 espectro(s)")
+    with app.expect_download() as baixado:
+        app.click("#btn-evolution-csv")
+    assert baixado.value.suggested_filename == "evolucao_espectros.csv"
+    csv = tmp_path / "evolucao_espectros.csv"
+    baixado.value.save_as(csv)
+    linhas = csv.read_text(encoding="utf-8-sig").splitlines()
+    assert linhas[0].startswith("Time [s];λ [nm];Δλ [nm];")
+    assert len(linhas) == 4 and "." not in linhas[1].split(";")[1], "sem separador de milhar"
+    with app.expect_download() as picos:                       # o mesmo import faltava para este
+        app.click("#btn-spectra-csv")
+    assert picos.value.suggested_filename.endswith("_picos_vales.csv")
+
+    app.click('#tabs .tab[data-tab="series"]')
+    app.set_input_files("#series-empty .dropzone-input", csv)
+    expect(app.locator("#status-text")).to_contain_text("pré-visualização")
+    expect(app.locator("#status-text")).to_contain_text("3 amostras")
+    nomes = curvas(app)
+    assert {"λ", "Δλ", "FWHM"} <= set(nomes)
+    app.click("#btn-process")
+    expect(app.locator("#status-text")).to_contain_text("CSV salvo")
+
+
 def test_evolution_becomes_a_figure(pasta_lmr, app):
     novo_projeto(app, "Figura da evolução")
     app.click('#tabs .tab[data-tab="spectra"]')

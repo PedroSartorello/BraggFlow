@@ -126,7 +126,8 @@ are redrawn in the new language.
   `1,550.25` in English, in status lines, tables, plots and the CSVs the page
   builds (interval statistics, peaks and valleys, evolution). Those CSVs use
   `;` and a decimal comma in Portuguese, as Excel in Portuguese opens them,
-  and `,` with a decimal point in English. Number fields are drawn by the
+  and `,` with a decimal point in English; the evolution CSV, made to be read
+  back, has no thousands separator. Number fields are drawn by the
   browser in its own locale. The processed CSVs the server writes keep one
   format in both languages (decimal point, comma separator).
 - **Figures** have their own language: "Idioma dos rótulos automáticos"
@@ -328,8 +329,17 @@ file, preparation, source and dark: changing λ ref, the window, the mode or
 the position technique recomputes thousands of files in a fraction of a
 second, and changing the preparation does not read the files again (the
 spectra read stay in memory, up to 256 MB). Plot λ, Δλ to the first file,
-intensity, depth or width against elapsed time or file order; table and CSV
-with every value; "Fazer figura" opens it in the Figura tab.
+intensity, depth or width against elapsed time or file order; a table with
+every value; "Fazer figura" opens it in the Figura tab.
+
+"Baixar CSV" saves `evolucao_espectros.csv`, made to be read back: elapsed
+time in seconds in the first column (`Time [s]`; without acquisition times,
+`Time` is the spectrum number), then λ, Δλ, intensity, depth (or height) and
+FWHM of each track with full precision, no thousands separator and the unit
+in brackets (`λ [nm]`), and at the end the file, the recording time and the
+event as text. Imported in the Séries temporais tab, it is a time series:
+each quantity is a channel, so the steps, statistics and markers of that tab
+work on the evolution too.
 
 *Eventos* (medium changes, injections…): with "Marcar evento" on, a click on
 the evolution plot marks an event there and dragging a line moves it (Esc
