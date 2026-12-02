@@ -49,12 +49,15 @@ def server(data_dir):
     respostas_com_erro = []
 
     atraso = float(os.environ.get("BF_SERVER_DELAY") or 0)
+    atrasos = {}                          # rota → segundos a mais (um teste simula uma rota lenta)
 
     @flask_app.after_request
     def guardar_erro(response):
-        if atraso:
+        from flask import request
+        espera = atraso + atrasos.get(request.path, 0)
+        if espera:
             import time
-            time.sleep(atraso)            # o corpo dos 4xx/5xx vai na mensagem da falha
+            time.sleep(espera)            # o corpo dos 4xx/5xx vai na mensagem da falha
         if response.status_code >= 400:
             from flask import request
             corpo = response.get_data(as_text=True)[:300] if response.is_json else ""
@@ -64,7 +67,7 @@ def server(data_dir):
     srv = make_server("127.0.0.1", 0, flask_app, threaded=True)
     thread = threading.Thread(target=srv.serve_forever, daemon=True)
     thread.start()
-    yield SimpleNamespace(url=f"http://127.0.0.1:{srv.server_port}", erros=respostas_com_erro)
+    yield SimpleNamespace(url=f"http://127.0.0.1:{srv.server_port}", erros=respostas_com_erro, atrasos=atrasos)
     srv.shutdown()
     thread.join(timeout=5)
 

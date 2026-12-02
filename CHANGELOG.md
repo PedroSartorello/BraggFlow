@@ -441,3 +441,11 @@ itself did not change: the same input gives the same output as before.
 - On Windows the processed CSV was written in cp1252, so a channel named
   "λ" or "Δλ ref" made processing fail with an internal error. It is written
   in UTF-8 (`write_processed_csv`); older CSVs in cp1252 are still read.
+- Opening the web app: the project screen took seconds to show, and if a
+  project was opened through "Projetos" meanwhile, the screen came back over
+  it. The screen now shows right away; the figure options and the file list
+  load behind it, and opening or creating a project waits for them.
+- The file list classified every raw file each time the server started
+  (~10 s for 12,000 spectra). The kind of each file is kept in
+  `data/.braggflow/tipos.json` by path, modification time and size, so only
+  new or changed files are read (0.3 s on the next start).

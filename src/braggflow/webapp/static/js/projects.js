@@ -155,7 +155,7 @@ function closeProjectGate() {
 // Windows, maiúsculas e minúsculas dão o mesmo arquivo
 const projectFileName = (nome) => nome.replace(/[^\p{L}\p{N}._ -]/gu, "").replace(/^[. ]+|[. ]+$/g, "").toLowerCase();
 
-function startNewProject() {
+async function startNewProject() {
   const name = $("gate-name").value.trim();
   const existente = gateList?.projects.find((p) => projectFileName(p.name) === projectFileName(name));
   if (!name || existente) {          // o nome dá a pasta dos resultados
@@ -164,11 +164,12 @@ function startNewProject() {
     $("gate-name").focus();
     return;
   }
+  closeProjectGate();
+  await waitForStartup();
   clearProjectState();
   newProject();
   $("project-name").value = name;
   resetHistory();
-  closeProjectGate();
   switchTab("series");
   setText($("status-text"), "project.startNamed", { name });
 }
@@ -378,8 +379,9 @@ function removeFileFromProject(path) {
   markProjectDirty();
 }
 
-$("btn-gate-new").addEventListener("click", startNewProject);
-$("gate-name").addEventListener("keydown", (e) => { if (e.key === "Enter") startNewProject(); });
+const criar = () => startNewProject().catch((err) => showError(err.message));
+$("btn-gate-new").addEventListener("click", criar);
+$("gate-name").addEventListener("keydown", (e) => { if (e.key === "Enter") criar(); });
 $("btn-projects").addEventListener("click", async () => {
   if (!(await confirmLeaveProject())) return;
   openProjectGate({ canReturn: true }).catch((err) => showError(err.message));
@@ -601,6 +603,19 @@ export function applyVizChannelSelection() {
   rememberChannelStyles();
 }
 
+// O carregamento inicial (opções da figura e lista de arquivos): abrir ou
+// criar um projeto espera por ele, mas a tela de projetos não
+let startup = Promise.resolve();
+export function startupFinished(promessa) { startup = promessa; }
+
+async function waitForStartup() {
+  let pronto = false;
+  startup.then(() => { pronto = true; });
+  await Promise.resolve();
+  if (!pronto) setText($("status-text"), "common.loading");
+  await startup;
+}
+
 async function loadProjectList() {
   const resp = await fetch("/api/projects");
   const data = await resp.json();
@@ -610,6 +625,7 @@ async function loadProjectList() {
 
 async function openProject(name) {
   if (!name) return;
+  await waitForStartup();
   const resp = await fetch("/api/projects/" + encodeURIComponent(name));
   const project = await resp.json();
   if (!resp.ok) throw new Error(project.error || t("project.openError"));

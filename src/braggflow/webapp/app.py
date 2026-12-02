@@ -242,10 +242,11 @@ def _list_raw_files() -> list[dict]:
             stat = f.stat()
             files.append({
                 "path": _rel(f),
-                "kind": _state().kinds.get(f),
+                "kind": _state().kinds.get(f, stat),
                 "size": stat.st_size,
                 "modified": datetime.fromtimestamp(stat.st_mtime).isoformat(timespec="minutes"),
             })
+    _state().kinds.save(keep=[f["path"] for f in files])
     return files
 
 

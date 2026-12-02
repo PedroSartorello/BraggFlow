@@ -6,7 +6,7 @@ import { $, checkServerBuild, showError, syncCardStyles, toggleStep } from "./co
 import { applySetup, loadChannels, loadFileList, loadSetupList, processData, scheduleAutoProcess, syncTempChannels } from "./series.js";
 import { previewSpectrum } from "./spectra.js";
 import { drawPlotMarkers, generateFigure, loadFigureOptions, onVizChange, scheduleFigure, sortMarkerRows } from "./viz.js";
-import { markProjectDirty, openProjectGate, redo, saveProject, undo } from "./projects.js";
+import { markProjectDirty, openProjectGate, redo, saveProject, startupFinished, undo } from "./projects.js";
 
 // Marcações (abaixo do gráfico das Séries ou no cartão da Figura): não mudam
 // o processamento, só a figura e as estatísticas
@@ -70,9 +70,16 @@ document.addEventListener("keydown", (e) => {
 syncCardStyles();
 loadSetupList().catch((err) => showError(err.message));
 
+// A tela de projetos aparece logo. O que abrir um projeto precisa (opções da
+// figura e a lista de arquivos, que classifica cada arquivo de data/ e pode
+// levar segundos) carrega por trás; abrir ou criar um projeto espera por isso.
+// Antes, a tela só aparecia no fim, e se o usuário abrisse um projeto pelo
+// botão nesse meio-tempo, ela reaparecia por cima dele.
 (async function start() {
   await checkServerBuild();
-  await loadFigureOptions().catch((err) => showError(err.message));
-  await loadFileList();
+  startupFinished(Promise.all([
+    loadFigureOptions().catch((err) => showError(err.message)),
+    loadFileList().catch((err) => showError(err.message)),
+  ]));
   await openProjectGate().catch((err) => showError(err.message));
 })();
