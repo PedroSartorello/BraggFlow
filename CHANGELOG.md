@@ -22,6 +22,16 @@ itself did not change: the same input gives the same output as before.
 
 ### Added
 
+- Renaming a raw file from the "1 · Arquivos" list (pencil next to the file,
+  in both tabs): the file is renamed on disk, and the saved projects that use
+  it and its processed CSVs follow (`/api/files/rename`). Names taken in the
+  folder, or at the root of the other data folder, are refused.
+- "Selecionar trecho" in "Evolução entre arquivos": a drag on the evolution
+  plot picks a range of files, which can leave the evolution or the project
+  at once (undone with Ctrl+Z).
+- A progress notice while importing files: batches sent ("Enviando 25 de
+  300"), then the reading, until the list appears; also when adding many
+  files from the list of files already sent.
 - The unit of the time column. Numbers used to be taken as seconds even
   under `Time [min]`; now the header unit (`[ms]`, `[s]`, `[min]`, `[h]`,
   also in parentheses) is read, and "Tempo no arquivo", under the file
@@ -449,3 +459,7 @@ itself did not change: the same input gives the same output as before.
   (~10 s for 12,000 spectra). The kind of each file is kept in
   `data/.braggflow/tipos.json` by path, modification time and size, so only
   new or changed files are read (0.3 s on the next start).
+- The source and dark lists of the spectra offered every spectrum in
+  `data/`, including other projects'. They only offer the project's spectra
+  now; one chosen before from outside the project stays chosen, marked
+  "(fora do projeto)".

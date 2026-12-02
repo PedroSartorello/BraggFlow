@@ -1,10 +1,10 @@
 // Projetos: tela inicial, adicionar e tirar arquivos, salvar, abrir,
 // excluir e o aviso de alterações não salvas.
 
-import { $, fmtBytes, fmtWhen, hintHtml, icon, setPlain, setText, showError } from "./core.js";
+import { $, fmtBytes, fmtWhen, hideProgress, hintHtml, icon, setPlain, setText, showError, showProgress } from "./core.js";
 import { numberLocale, onLanguageChange, t } from "./i18n.js";
 import { baseName, commonSpectrumSettings, fileKind, folderOf, porNome, projectSeriesPaths, projectSpectraPaths, seriesOrder, seriesState, seriesStateFor, shared, shortName, spectraCommon, spectraState } from "./state.js";
-import { clearSelection, addFilesAndShow, applyProcessing, applySensors, resetProcessing, collectProcessing, collectSensors, loadChannels, processData, renderSeriesFiles, saveCurrentSeriesState, selectSeriesFile, uploadFiles } from "./series.js";
+import { clearSelection, addFilesAndShow, applyProcessing, applySensors, resetProcessing, collectProcessing, collectSensors, loadChannels, loadFileList, processData, renderSeriesFiles, saveCurrentSeriesState, selectSeriesFile, uploadFiles } from "./series.js";
 import { addSpectraToProject, applySpectraProject, evolutionEventsList, evolutionOptions, renderSpectraFiles, resetSpectraAnalyses, resetSpectraProject, saveCurrentSpectrumState, selectSpectrumFile } from "./spectra.js";
 import { addMarkerRow, applySourceMode, applyStyle, channelStyleMemory, collectMarkers, collectStyle, drawPlotMarkers, loadVizSources, refreshVizCurves, rememberChannelStyles, vizSource } from "./viz.js";
 import { switchTab } from "./tabs.js";
@@ -29,8 +29,70 @@ export function fileRow(path, { selected, onSelect, checkbox, note }) {
   remove.setAttribute("aria-label", t("files.removeLabel", { name: baseName(path) }));
   remove.title = t("files.removeTitle");
   remove.addEventListener("click", (e) => { e.stopPropagation(); removeFileFromProject(path); });
-  row.append(checkbox || document.createElement("span"), name, state, remove);
+  const rename = document.createElement("button");
+  rename.type = "button";
+  rename.className = "file-rename";
+  rename.append(icon("edit"));
+  rename.setAttribute("aria-label", t("files.renameLabel", { name: baseName(path) }));
+  rename.title = t("files.renameTitle");
+  rename.addEventListener("click", (e) => { e.stopPropagation(); editFileName(name, path); });
+  row.append(checkbox || document.createElement("span"), name, state, rename, remove);
   return row;
+}
+
+// O nome vira um campo; Enter (ou sair dele) renomeia, Esc desiste. A
+// extensão fica a do arquivo: no campo vai só o nome
+function editFileName(botao, path) {
+  const nome = baseName(path);
+  const extensao = nome.match(/\.[^.]+$/)?.[0] || "";
+  const campo = document.createElement("input");
+  campo.type = "text";
+  campo.className = "file-rename-input";
+  campo.value = nome.slice(0, nome.length - extensao.length);
+  campo.setAttribute("aria-label", t("files.renameLabel", { name: nome }));
+  botao.replaceWith(campo);
+  campo.focus();
+  campo.select();
+  let feito = false;
+  const terminar = (renomear) => {
+    if (feito) return;
+    feito = true;
+    const novo = campo.value.trim();
+    campo.replaceWith(botao);
+    if (renomear && novo && novo + extensao !== nome) {
+      renameFile(path, novo).catch((err) => {
+        showError(err.message);
+        setText($("status-text"), "files.renameError");
+      });
+    }
+  };
+  campo.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); terminar(true); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); terminar(false); }
+  });
+  campo.addEventListener("blur", () => terminar(true));
+}
+
+// Renomeia no disco: o servidor leva junto os projetos que usam o arquivo e
+// os CSVs processados dele. O projeto aberto é salvo antes e aberto de novo
+// depois, já com o caminho novo (o desfazer recomeça dali).
+async function renameFile(path, nome) {
+  if (!(await saveProjectNow(true))) throw new Error(t("files.renameSaveFirst"));
+  setText($("status-text"), "files.renaming");
+  const resp = await fetch("/api/files/rename", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ file: path, name: nome }),
+  });
+  const data = await resp.json();
+  if (!resp.ok) throw new Error(data.error || t("files.renameError"));
+  const aba = document.querySelector("#tabs .tab.active")?.dataset.tab;
+  await loadFileList();
+  await openProject($("project-name").value.trim());
+  if (aba) switchTab(aba);
+  const aviso = ["files.renamed", { old: baseName(path), new: baseName(data.file) }];
+  setText($("status-text"), ...aviso);
+  setText($("spectra-status"), ...aviso);
 }
 
 function clearProjectState() {
@@ -258,7 +320,12 @@ async function addPickedFiles(kind) {
     .map((c) => c.value);
   if (!picked.length) { showError(t("files.checkToAdd")); return; }
   showError("");
-  await addFilesAndShow(picked);
+  if (picked.length > 1) showProgress("files.adding", { n: picked.length });
+  try {
+    await addFilesAndShow(picked);
+  } finally {
+    hideProgress();
+  }
   renderFilePicker(kind);
 }
 

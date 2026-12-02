@@ -291,6 +291,13 @@ class KindStore:
             self._changed = True
         return tipo
 
+    def rename(self, antigo: str, novo: str) -> None:
+        """O arquivo mudou de nome: o tipo guardado vai junto."""
+        with self._lock:
+            if self._kinds and antigo in self._kinds:
+                self._kinds[novo] = self._kinds.pop(antigo)
+                self._changed = True
+
     def save(self, keep=None) -> None:
         """Grava o que mudou; ``keep`` (caminhos data/...) tira os arquivos que não existem mais."""
         with self._lock:

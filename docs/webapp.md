@@ -176,6 +176,19 @@ predict each sample from its neighbours, and the note gives the resulting
 −3 dB cut-off in Hz. With resampling on, neighbouring samples are correlated
 and the window tends to come out short; the note says so.
 
+*Renaming a file.* The pencil next to a file in "1 · Arquivos" (Séries
+temporais and Espectros) renames it on disk, in `data/raw` or
+`data/uploads`: type the name without the extension, which stays the
+original's; Enter renames, Esc gives up. Every saved project that uses the
+file and its processed CSVs (one per project, with the JSON) follow the new
+name, so nothing loses its link. A name already taken in the folder, or at
+the root of the other data folder (both would write the same processed CSV),
+is refused. The open project is saved first and opened again afterwards.
+
+*Importing many files.* While files are sent and read, a progress notice at
+the bottom of the page counts the batches ("Enviando 25 de 300") and then
+says the files are being read, until the list appears.
+
 *Joining files.* Several files of one run can be joined in the
 "Concatenação" card, which appears once the project has two or more files.
 While the card is open, the files checked in the list are one signal, in the
@@ -261,7 +274,9 @@ the sidebar edit one preparation used by every file of the project — the
 usual case for a series from the same experiment. Turned off, each file gets
 a copy and is prepared on its own ("Aplicar este preparo a todos" copies the
 selected one). The source and dark files are shown as they are, without being
-converted with themselves. The preparation is applied in this order:
+converted with themselves. The source and dark lists only offer spectra of
+the project: add those files to the project first. One chosen before, from
+outside the project, stays chosen and is marked "(fora do projeto)". The preparation is applied in this order:
 
 1. *Transmission (raw data)*, optional (the card stays closed, and says "não
    usada", until a source or a dark is chosen): choose the source spectrum R and/or
@@ -322,7 +337,10 @@ each technique and when to use it.
 Clicking a point of the evolution opens that spectrum above; the arrow buttons walk through
 the files in evolution order, and "Tirar da evolução" leaves an outlier out
 (the file stays in the project, struck through in the list; "Devolver todos"
-brings them back). Files that cannot be read are skipped with a warning
+brings them back). To clean a stretch at once, "Selecionar trecho" and a drag
+on the evolution plot pick the files in that range; the bar under the plot
+counts them and offers "Tirar da evolução" or "Remover do projeto" (the files
+stay in `data/`). Both are undone with Ctrl+Z; Esc cancels the selection. Files that cannot be read are skipped with a warning
 instead of stopping the calculation, and so are files without a valley in the
 window (an empty point). The prepared spectra and their valleys are cached by
 file, preparation, source and dark: changing λ ref, the window, the mode or
