@@ -55,6 +55,9 @@ itself did not change: the same input gives the same output as before.
 - GitHub Actions (`.github/workflows/tests.yml`): pytest on Linux and Windows,
   Python 3.10–3.14, plus a run with the minimum dependency versions and the
   browser tests.
+- `CLAUDE.md` and `src/braggflow/webapp/CLAUDE.md`: guidance for AI coding
+  agents (commands, numerical-correctness rules, how the web app is built
+  and how to extend it).
 - Browser tests (`tests/e2e/`, Playwright): adding a file, processing, saving
   and reopening a project, switching projects, unsaved-changes dialog,
   spectrum peaks and the figure. Extra `e2e` in `pyproject.toml`.
