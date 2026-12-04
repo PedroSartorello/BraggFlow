@@ -369,3 +369,23 @@ def test_the_evolution_csv_of_the_spectra_tab_reads_as_a_time_series(tmp_path):
 	np.testing.assert_allclose(dados.time, [0.0, 75.5, 151.0])
 	np.testing.assert_allclose(dados.signals[:2, 0], [870.0123456, 866.01])
 	assert np.isnan(dados.signals[2]).all(), "espectro sem vale: linha vazia, não erro"
+
+
+def test_a_table_whose_first_rows_have_no_readings_is_still_read(tmp_path):
+	"""
+	An evolution CSV whose first spectra had no valley: in the first ~60 lines
+	(all the format detection sees) only the time and the text columns are
+	filled. Those rows are data rows with missing readings, not a preamble.
+	"""
+	linhas = ["Time [s],λ [nm],Δλ [nm],File,Recorded,Event"]
+	linhas += [f"{3 * i},,,f{i}.txt,2026-11-23 10:{i // 20:02d}:00.000,Ar" for i in range(80)]
+	linhas += [f"{3 * i},{560 + 0.5 * (i - 80)},{0.5 * (i - 80)},f{i}.txt,2026-11-23 10:{i // 20:02d}:00.000,Água"
+	           for i in range(80, 100)]
+	p = _write(tmp_path, "\n".join(linhas) + "\n", "evolucao_espectros.csv")
+	assert classify_file(p) == "timeseries"
+	dados = load_interrogator_file(p)
+	assert dados.channels == ["λ [nm]", "Δλ [nm]"]
+	np.testing.assert_array_equal(dados.time, 3.0 * np.arange(100))
+	assert np.isnan(dados.signals[:80]).all(), "no valley: missing readings stay NaN"
+	np.testing.assert_allclose(dados.signals[80:, 0], 560 + 0.5 * np.arange(20), rtol=0, atol=1e-12)
+	np.testing.assert_allclose(dados.signals[80:, 1], 0.5 * np.arange(20), rtol=0, atol=1e-12)

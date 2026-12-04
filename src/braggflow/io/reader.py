@@ -288,6 +288,18 @@ def _looks_like_data(fields: List[str]) -> bool:
     return numeric >= max(1, len(filled) // 2)
 
 
+def _sparse_data_row(fields: List[str], n_fields: int) -> bool:
+    """
+    A table row whose readings are missing: it starts with a number (the time)
+    and has the table's field count, but most cells are empty or text. An
+    evolution CSV whose first spectra had no valley starts like this
+    ("0,,,,file.txt,2026-11-23 10:19:31,Ar") for as many lines as the format
+    detection reads; _looks_like_data alone would call it a preamble.
+    """
+    return (len(fields) >= 2 and abs(len(fields) - n_fields) <= 1
+            and bool(fields[0].strip()) and _is_number(fields[0]))
+
+
 def detect_text_format(path, max_lines: int = 60, raw: Optional[bytes] = None) -> TextFormat:
     """
     Descobre codificação, separador, decimal e cabeçalho de um arquivo.
@@ -344,7 +356,9 @@ def detect_text_format(path, max_lines: int = 60, raw: Optional[bytes] = None) -
                max(candidates, key=lambda item: item[1:])[0])
 
     rows = [_split(line, sep) for line in lines]
-    first_data = next((i for i, fields in enumerate(rows) if _looks_like_data(fields)), None)
+    n_fields = next(m for c, _, m in candidates if c == sep)
+    first_data = next((i for i, fields in enumerate(rows)
+                       if _looks_like_data(fields) or _sparse_data_row(fields, n_fields)), None)
     if first_data is None:
         raise ValueError(tr("reader.noNumericLines"))
 
