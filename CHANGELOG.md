@@ -466,3 +466,9 @@ itself did not change: the same input gives the same output as before.
   `data/`, including other projects'. They only offer the project's spectra
   now; one chosen before from outside the project stays chosen, marked
   "(fora do projeto)".
+- A table whose first ~60 rows had no readings, such as an evolution CSV
+  whose first spectra had no valley, failed with "No line of numeric data
+  was found": those rows carry only the time and text columns, so the format
+  detection took them for a preamble. A row that starts with a number and
+  has the table's field count is now a data row (`_sparse_data_row`), its
+  empty cells read as NaN.
