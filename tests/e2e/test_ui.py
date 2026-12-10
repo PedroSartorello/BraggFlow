@@ -253,17 +253,32 @@ def test_spectrum_smoothing_window_is_chosen_from_the_data(app):
     assert int(app.input_value('[data-spec="smooth_window"]')) % 2 == 1
 
 
-def test_spectrum_peaks_are_detected(app):
+def marcas_no_espectro(page: Page) -> int:
+    """How many extrema the spectrum plot marks."""
+    return page.evaluate("""() => {
+        const t = (document.getElementById('spectra-plot').data || []).find((d) => d.mode === 'markers');
+        return t ? t.x.length : 0;
+    }""")
+
+
+def test_the_spectrum_plot_marks_the_extrema_the_evolution_tracks(app):
+    """No peaks step any more: the plot marks the kind of extremum chosen in the evolution."""
     novo_projeto(app, "Espectros")
     app.click('#tabs .tab[data-tab="spectra"]')
     app.locator("#spectra-empty-files .empty-file", has_text="espectro.txt").click()
     expect(app.locator("#spectra-status")).not_to_contain_text("Adicione")
-    app.check('[data-spec="find_max"]')
+    assert app.locator('#tab-spectra-sidebar [data-spec="find_max"], #spectra-results').count() == 0
 
-    expect(app.locator("#spectra-results")).to_be_visible()
-    expect(app.locator("#spectra-summary")).to_contain_text("máx. global")
-    expect(app.locator("#spectra-table tbody tr")).to_have_count(3)   # três redes
-    assert curvas(app, "spectra-plot")
+    app.select_option("#evo-kind", "max")                   # three gratings: three peaks
+    app.wait_for_function("""() => {
+        const t = (document.getElementById('spectra-plot').data || []).find((d) => d.mode === 'markers');
+        return t && t.x.length === 3;
+    }""")
+    app.select_option("#evo-kind", "min")
+    app.wait_for_function("""() => {
+        const t = (document.getElementById('spectra-plot').data || []).find((d) => d.mode === 'markers');
+        return !t || t.x.length !== 3;
+    }""")
 
 
 def test_figure_is_drawn_from_the_processed_csv(app):
@@ -373,7 +388,6 @@ def preparar_lmr(page: Page) -> None:
     page.fill('[data-spec="lambda_max"]', "950")
     page.fill('[data-spec="smooth_window"]', "21")
     page.select_option('[data-spec="detrend"]', "2")
-    page.check('[data-spec="find_min"]')
 
 
 def lambdas_da_evolucao(page: Page) -> list[float]:
@@ -393,7 +407,6 @@ def test_lmr_valleys_follow_the_files_in_time_order(lmr, app):
     expect(app.locator("#spectra-files .file-name")).to_have_count(3)
 
     preparar_lmr(app)                          # o mesmo preparo vale para os três
-    expect(app.locator("#spectra-results")).to_be_visible()
     expect(app.locator("#btn-copy-spectrum")).to_be_hidden()
 
     expect(app.locator("#evolution-status")).to_contain_text("3 espectro(s) · 1 trilha(s)")
@@ -592,9 +605,6 @@ def test_the_evolution_csv_is_downloaded_and_opens_as_a_time_series(pasta_lmr, a
     linhas = csv.read_text(encoding="utf-8-sig").splitlines()
     assert linhas[0].startswith("Time [s];λ [nm];Δλ [nm];")
     assert len(linhas) == 4 and "." not in linhas[1].split(";")[1], "sem separador de milhar"
-    with app.expect_download() as picos:                       # o mesmo import faltava para este
-        app.click("#btn-spectra-csv")
-    assert picos.value.suggested_filename.endswith("_picos_vales.csv")
 
     app.click('#tabs .tab[data-tab="series"]')
     app.set_input_files("#series-empty .dropzone-input", csv)
@@ -659,6 +669,55 @@ def test_a_range_of_the_evolution_leaves_it_or_the_project(pasta_lmr, app):
     app.locator("body").click(position={"x": 5, "y": 400})
     app.keyboard.press("Control+z")                                 # volta tudo
     expect(app.locator("#spectra-files .file-name")).to_have_count(3)
+
+
+def test_a_range_of_the_evolution_gives_mean_and_standard_deviation(pasta_lmr, app):
+    novo_projeto(app, "Estatística")
+    app.click('#tabs .tab[data-tab="spectra"]')
+    app.locator("#spectra-empty-files .empty-folder").click()
+    preparar_lmr(app)
+    expect(app.locator("#evolution-status")).to_contain_text("3 espectro(s)")
+
+    app.click("#btn-evo-select")
+    x2, y = pixel_do_arquivo(app, 1)
+    x3, _ = pixel_do_arquivo(app, 2)
+    arrastar_entre(app, (x2 - 8, y), (x3 + 8, y))                 # the 2nd and the 3rd
+    tabela = app.locator("#evo-selection-stats table")
+    expect(tabela).to_be_visible()
+    cabecalho = tabela.locator("th").all_inner_texts()
+    assert {"média", "σ"} <= set(cabecalho), "the same columns as a stretch of the Time series tab"
+    expect(app.locator("#evo-selection-stats .sub-label")).to_contain_text("λ (nm)")
+    linha = tabela.locator("tbody tr").first.locator("td")
+    expect(linha.nth(1)).to_have_text("2")                       # n: two spectra in the range
+    # the mean and its ± σ band are drawn over the range
+    formas = app.evaluate("document.getElementById('evolution-plot').layout.shapes.map((s) => s.type + ':' + s.yref)")
+    assert "line:y" in formas and "rect:y" in formas
+
+    app.select_option("#evo-y", "delta")                         # the same range, another quantity
+    expect(app.locator("#evo-selection-stats .sub-label")).to_contain_text("Δλ (nm)")
+
+    with app.expect_response(lambda r: r.url.endswith("/api/spectra/evolution")):
+        app.select_option('#spectra-evolution [data-spec="intensity_scale"]', "db")   # a recalculation
+    expect(app.locator("#evo-selection-stats table tbody tr").first.locator("td").nth(1)).to_have_text("2")
+    app.click("#btn-evo-sel-clear")
+    expect(app.locator("#evo-selection-stats table")).to_have_count(0)
+
+
+def test_the_detection_fields_live_in_the_evolution_card(pasta_lmr, app, data_dir):
+    novo_projeto(app, "Detecção")
+    app.click('#tabs .tab[data-tab="spectra"]')
+    app.locator("#spectra-empty-files .empty-folder").click()
+    preparar_lmr(app)
+    expect(app.locator("#evolution-status")).to_contain_text("3 espectro(s)")
+    proeminencia = app.locator('#spectra-evolution [data-spec="prominence"]')
+    expect(proeminencia).to_be_visible()
+    proeminencia.fill("1000")                                    # no valley stands out that much
+    proeminencia.press("Tab")
+    expect(app.locator("#evolution-status")).to_contain_text("Nenhum")
+    expect(app.locator("#save-state")).to_contain_text("salvo às")
+    import json
+    projeto = json.loads((data_dir / "projects" / "Detecção.json").read_text(encoding="utf-8"))
+    assert float(projeto["spectra_settings"]["prominence"]) == 1000.0, "part of the spectrum preparation"
 
 
 def test_a_file_is_renamed_on_disk_from_the_file_list(app, data_dir):
@@ -1394,12 +1453,18 @@ def test_symbols_and_units_keep_their_case(lmr, app):
     novo_projeto(app, "Símbolos")
     app.click('#tabs .tab[data-tab="spectra"]')
     app.locator("#spectra-empty-files .empty-file", has_text=lmr[0].name).click()
+    app.locator("#tab-spectra-sidebar details.advanced > summary").click()
+    for caminho in lmr[1:]:
+        app.check(f'.pick-spectrum[value="data/raw/{caminho.name}"]')
+    app.click("#btn-add-spectra")
     preparar_lmr(app)
-    expect(app.locator("#spectra-table th").first).to_be_attached()
-    estilos = app.evaluate("""() => [...document.querySelectorAll('#spectra-table th, .section-label, .sub-label')]
+    expect(app.locator("#evolution-status")).to_contain_text("3 espectro(s)")
+    app.locator("#evolution-table-box > summary").click()
+    expect(app.locator("#evolution-table th").first).to_be_attached()
+    estilos = app.evaluate("""() => [...document.querySelectorAll('#evolution-table th, .section-label, .sub-label')]
         .map((el) => getComputedStyle(el).textTransform)""")
     assert set(estilos) == {"none"}, "λ, nm e σ não podem virar Λ, NM e Σ"
-    assert "λ (nm)" in app.locator("#spectra-table th").all_inner_texts()
+    assert "λ (nm)" in app.locator("#evolution-table th").all_inner_texts()
     rotulo = app.locator('.step[data-step="savgol"] .step-switch')
     expect(rotulo).to_have_attribute("aria-labelledby", re.compile(r"step-name-"))
 
@@ -1477,8 +1542,6 @@ def test_switching_to_english_translates_the_page_and_survives_a_reload(app):
 
     app.click('#tabs .tab[data-tab="spectra"]')
     app.locator("#spectra-empty-files .empty-file", has_text="espectro.txt").click()
-    app.check('[data-spec="find_max"]')
-    expect(app.locator("#spectra-summary")).to_contain_text("global max")
     expect(app.locator("#spectra-status")).to_contain_text("points")
     expect(app.locator("#evolution-status")).to_have_text("Add more spectra to the project: the evolution needs "
                                                           "two or more (source, dark and the ones taken out do not count).")

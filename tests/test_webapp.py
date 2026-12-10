@@ -1570,3 +1570,64 @@ def test_only_raw_and_upload_files_can_be_renamed(webapp):
     _projeto_com_o_ensaio(client)
     resp = client.post("/api/files/rename", json={"file": "data/projects/P.json", "name": "x"})
     assert resp.status_code == 400 and "data/raw e data/uploads" in resp.get_json()["error"]
+
+
+# ── statistics of a stretch of the evolution ─────────────────────────────────
+
+def _evolucao_conhecida(monkeypatch, x="time"):
+    """
+    An evolution with known points, one file per minute: the route is checked
+    against values worked out by hand, not against its own output.
+    """
+    import braggflow.webapp.app as modulo
+
+    def ponto(lam, delta):
+        return {"wavelength": lam, "delta": delta, "intensity": 50.0 + delta}
+
+    resultado = {
+        "x": x, "unit": "%",
+        "files": [{"elapsed_s": 60.0 * i, "index": i + 1} for i in range(5)],
+        "tracks": [
+            {"key": "vale 1", "name": "valley 1",
+             "points": [ponto(860.0, 0.0), ponto(861.0, 1.0), ponto(863.0, 3.0), ponto(865.0, 5.0), ponto(870.0, 10.0)]},
+            {"key": "vale 2", "name": "valley 2",
+             "points": [ponto(500.0, 0.0), ponto(501.0, 1.0), None, ponto(503.0, 3.0), ponto(504.0, 4.0)]},
+        ],
+    }
+    monkeypatch.setattr(modulo, "_compute_evolution", lambda opcoes: resultado)
+
+
+def test_evolution_stretch_statistics_match_a_hand_calculation(webapp, monkeypatch):
+    _, client = webapp
+    _evolucao_conhecida(monkeypatch)
+    resp = client.post("/api/spectra/evolution/stats", json={"y": "wavelength", "x": "time", "start": 1, "end": 3})
+    assert resp.status_code == 200, resp.get_json()
+    dados = resp.get_json()
+    assert dados["unit"] == "nm" and dados["x"] == "time"
+    um, dois = dados["tracks"]
+    # minutes 1, 2 and 3 (the end is included): 861, 863, 865 nm
+    assert um["n"] == 3
+    np.testing.assert_allclose([um["mean"], um["std"], um["min"], um["max"]], [863.0, 2.0, 861.0, 865.0],
+                               rtol=0, atol=1e-9)
+    np.testing.assert_allclose([um["delta"], um["slope"]], [4.0, 2.0], rtol=0, atol=1e-9)   # nm, nm/min
+    # the missing point at minute 2 is left out, not taken as zero
+    assert dois["n"] == 2
+    np.testing.assert_allclose([dois["mean"], dois["std"]], [502.0, np.sqrt(2.0)], rtol=0, atol=1e-9)
+
+
+def test_evolution_stretch_statistics_follow_the_y_quantity_and_the_axis(webapp, monkeypatch):
+    _, client = webapp
+    _evolucao_conhecida(monkeypatch, x="order")
+    resp = client.post("/api/spectra/evolution/stats", json={"y": "intensity", "x": "order", "start": 2, "end": 4})
+    dados = resp.get_json()
+    assert dados["x"] == "order" and dados["unit"] == "%"
+    # spectra 2, 3 and 4: intensity 50 + Δλ = 51, 53, 55
+    np.testing.assert_allclose(dados["tracks"][0]["mean"], 53.0, rtol=0, atol=1e-9)
+    np.testing.assert_allclose(dados["tracks"][0]["slope"], 2.0, rtol=0, atol=1e-9)   # per spectrum
+
+
+def test_an_empty_evolution_stretch_is_refused(webapp, monkeypatch):
+    _, client = webapp
+    _evolucao_conhecida(monkeypatch)
+    resp = client.post("/api/spectra/evolution/stats", json={"y": "wavelength", "start": 2, "end": 2})
+    assert resp.status_code == 400 and "trecho" in resp.get_json()["error"]

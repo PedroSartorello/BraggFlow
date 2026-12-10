@@ -2,7 +2,7 @@
 // picos e vales e a evolução do vale entre arquivos.
 
 import {
-  $, checkFields, fmtNum, hintHtml, icon, markStale, plotSeparators, saveBlob, setHtml, setPlain, setReadout,
+  $, checkFields, fmtNum, fmtSig, hintHtml, icon, markStale, plotSeparators, saveBlob, setHtml, setPlain, setReadout,
   setText, showError, showFixField, toCsv,
 } from "./core.js";
 import { decimalSeparator, onLanguageChange, t } from "./i18n.js";
@@ -12,7 +12,7 @@ import {
   spectraStateFor, spectrumSettingsFor,
 } from "./state.js";
 import { PALETTE, plotFont, uploadFiles } from "./series.js";
-import { numeroOuTraco } from "./analysis.js";
+import { numeroOuTraco, tabela } from "./analysis.js";
 import { fileRow, markProjectDirty, renderEmptyFiles, renderFilePicker } from "./projects.js";
 import { scheduleFigure, vizSource } from "./viz.js";
 
@@ -30,9 +30,14 @@ export async function openSpectraTab() {
 const COMUM = Symbol("preparo comum");
 let formTarget = null;     // o que o formulário mostra: COMUM, um arquivo ou nada ainda
 
+// The preparation lives in the sidebar; the detection of the extrema
+// (prominence, minimum distance, intensity scale) in the evolution card,
+// where it is used. Both are one settings object, common or per file.
+const SPEC_FIELDS = "#tab-spectra-sidebar [data-spec], #spectra-evolution [data-spec]";
+
 function collectSpectrumSettings() {
   const settings = {};
-  document.querySelectorAll("#tab-spectra-sidebar [data-spec]").forEach((el) => {
+  document.querySelectorAll(SPEC_FIELDS).forEach((el) => {
     settings[el.dataset.spec] = el.type === "checkbox" ? el.checked : el.value;
   });
   return settings;
@@ -47,7 +52,7 @@ function keepFileOption(sel, path) {
 }
 
 function applySpectrumSettings(settings) {
-  document.querySelectorAll("#tab-spectra-sidebar [data-spec]").forEach((el) => {
+  document.querySelectorAll(SPEC_FIELDS).forEach((el) => {
     const value = settings?.[el.dataset.spec];
     if (el.type === "checkbox") el.checked = Boolean(value);
     else {
@@ -472,107 +477,9 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ── Picos e vales: tabela e resumo de cada traço ────────────────────────────
-let spectraAnalysis = null;    // {file, traces} da última prévia
-
-// Títulos no idioma de quando a tabela (ou o CSV) é montada
-const SPECTRA_COLUNAS = (db) => [
-  [t("peaks.col.trace"), (e) => e.trace],
-  [t("peaks.col.type"), (e) => t(e.type === "max" ? "spectra.maximum" : "spectra.minimum")],
-  ["λ (nm)", (e) => numeroOuTraco(e.wavelength, 4)],
-  [t("peaks.col.fit"), (e) => numeroOuTraco(e.fit, 4)],
-  [t("peaks.col.intensity"), (e) => numeroOuTraco(e.intensity, 4)],
-  [t("peaks.col.prominence"), (e) => numeroOuTraco(e.prominence, 4)],
-  [`${db ? t("peaks.band3db") : "FWHM"} (nm)`, (e) => numeroOuTraco(e.fwhm, 4)],
-  ["Q", (e) => numeroOuTraco(e.q, 0)],
-  [t("peaks.col.centroid"), (e) => numeroOuTraco(e.centroid, 4)],
-  [t("peaks.col.gaussian"), (e) => numeroOuTraco(e.gaussian, 4)],
-  [t("peaks.col.lorentzian"), (e) => numeroOuTraco(e.lorentzian, 4)],
-  [t("peaks.col.midpoint"), (e) => numeroOuTraco(e.midpoint, 4)],
-  [t("peaks.col.spacing"), (e) => numeroOuTraco(e.spacing, 4)],
-];
-
-function spectraRows(data) {
-  return data.traces.flatMap((traco) => (traco.extrema || []).map((e) => ({ ...e, trace: traco.label ?? traco.name })));
-}
-
-function renderSpectraResults(data, file) {
-  const settings = spectrumSettingsFor(file);
-  const ligado = Boolean(settings.find_max || settings.find_min);
-  $("spectra-results").classList.toggle("hidden", !ligado);
-  spectraAnalysis = ligado ? data : null;
-  if (!ligado) return;
-
-  const db = settings.intensity_scale === "db";
-  const unidade = db ? " dB" : "";
-  const colunas = SPECTRA_COLUNAS(db);
-
-  // Resumo: uma linha por traço
-  const resumo = $("spectra-summary");
-  resumo.innerHTML = "";
-  data.traces.forEach((traco) => {
-    const r = traco.summary || {};
-    const partes = [];
-    if (r.global_max) partes.push(t("spectra.globalMax", { value: fmtNum(r.global_max.intensity, 4), wl: fmtNum(r.global_max.wavelength, 4) }));
-    if (r.global_min) partes.push(t("spectra.globalMin", { value: fmtNum(r.global_min.intensity, 4), wl: fmtNum(r.global_min.wavelength, 4) }));
-    if (r.side_lobe_suppression != null) partes.push(t("spectra.sideLobe", { value: fmtNum(r.side_lobe_suppression, 3), unit: unidade }));
-    if (r.fsr_max != null) partes.push(t("spectra.fsrPeaks", { value: fmtNum(r.fsr_max, 4) }));
-    if (r.fsr_min != null) partes.push(t("spectra.fsrValleys", { value: fmtNum(r.fsr_min, 4) }));
-    if (r.resolution != null) partes.push(t("spectra.resolution", { value: fmtNum(r.resolution * 1000, 2) }));
-    if (r.prominence != null) partes.push(t("spectra.prominenceAtLeast", { value: fmtNum(r.prominence, 4) }));
-    const linha = document.createElement("span");
-    const nome = document.createElement("b");
-    nome.textContent = `${traco.label ?? traco.name}: ${t("spectra.peakCount", { n: r.n_max || 0 })}, ${t("spectra.valleyCount", { n: r.n_min || 0 })}`;
-    linha.append(nome, document.createTextNode(partes.length ? " · " + partes.join(" · ") : ""));
-    resumo.appendChild(linha);
-  });
-
-  // Tabela: um extremo por linha
-  const tabela = $("spectra-table");
-  tabela.innerHTML = "";
-  const linhas = spectraRows(data);
-  if (!linhas.length) {
-    tabela.innerHTML = `<tr><td style="text-align:left">${t("spectra.noExtrema")}</td></tr>`;
-    return;
-  }
-  const cabeca = tabela.createTHead().insertRow();
-  colunas.forEach(([nome]) => {
-    const th = document.createElement("th");
-    th.textContent = nome;
-    cabeca.appendChild(th);
-  });
-  const corpo = tabela.createTBody();
-  linhas.forEach((linha) => {
-    const tr = corpo.insertRow();
-    colunas.forEach(([, valor]) => { tr.insertCell().textContent = valor(linha); });
-  });
-}
-
-function spectraCsv() {
-  if (!spectraAnalysis) return "";
-  const db = spectrumSettingsFor(shared.currentSpectrumFile).intensity_scale === "db";
-  const colunas = SPECTRA_COLUNAS(db);
-  const linhas = spectraRows(spectraAnalysis);
-  return toCsv([colunas.map(([nome]) => nome), ...linhas.map((l) => colunas.map(([, valor]) => valor(l)))]);
-}
-
 function baixarCsv(csv, nome) {
-  saveBlob(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }), nome);
+  saveBlob(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }), nome);
 }
-
-$("btn-spectra-csv").addEventListener("click", () => {
-  const csv = spectraCsv();
-  if (!csv) { showError(t("spectra.enableDetection")); return; }
-  baixarCsv(csv, `${baseName(shared.currentSpectrumFile).replace(/\.[^.]+$/, "")}_picos_vales.csv`);
-});
-
-// O "?" vive dentro do <summary>, então não pode abrir e fechar o cartão
-$("btn-spectra-help").addEventListener("click", (e) => {
-  e.preventDefault();
-  e.stopPropagation();
-  const fechado = $("spectra-help").classList.toggle("hidden");
-  $("btn-spectra-help").classList.toggle("on", !fechado);
-  if (!$("spectra-results").open) $("spectra-results").open = true;
-});
 
 // A ordem do ajuste só vale para o Savitzky-Golay
 function syncSpectrumFields() {
@@ -580,6 +487,12 @@ function syncSpectrumFields() {
   const ordem = document.querySelector('[data-spec="smooth_order"]');
   ordem.disabled = !sg;
   $("spec-order-field").title = sg ? "" : t("spectra.orderOnlySavgol");
+}
+
+// The preparation of the file, detecting the kind of extremum the evolution tracks
+function previewSettings(file) {
+  const kind = $("evo-kind").value;
+  return { ...spectrumSettingsFor(file), find_min: kind === "min", find_max: kind === "max" };
 }
 
 let spectrumPreviewRequest = 0;
@@ -593,7 +506,7 @@ export async function previewSpectrum() {
     const resp = await fetch("/api/spectra/preview", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ file, settings: spectrumSettingsFor(file) }),
+      body: JSON.stringify({ file, settings: previewSettings(file) }),
     });
     const data = await resp.json();
     // Outra prévia, outro arquivo ou outro projeto depois deste pedido: descarta
@@ -616,7 +529,6 @@ export async function previewSpectrum() {
       estado: null,
     });
     lastPreview = { file, data, status };
-    renderSpectraResults(data, file);
     renderSpectrumPlot();
     if (picking) setText($("spectra-status"), "spectra.pickHint");
     else setReadout($("spectra-status"), status);
@@ -635,6 +547,10 @@ function scheduleSpectrumPreview() {
 
 $("tab-spectra-sidebar").addEventListener("change", (e) => {
   if (e.target.matches("#spectra-upload, #spectra-upload-dir, .pick-spectrum, .list-filter, #spectra-common")) return;
+  preparationChanged(e);
+});
+
+function preparationChanged(e) {
   syncSpectrumFields();
   syncTransmissionState();
   saveCurrentSpectrumState();
@@ -642,7 +558,7 @@ $("tab-spectra-sidebar").addEventListener("change", (e) => {
   markProjectDirty();
   scheduleSpectrumPreview();
   scheduleEvolution();     // o preparo mudou: a evolução também
-});
+}
 $("btn-copy-spectrum").addEventListener("click", copySpectrumSettings);
 
 // Janela da suavização pelos dados: validação cruzada no espectro aberto
@@ -708,10 +624,6 @@ export function resetSpectraAnalyses() {
   setHtml($("evolution-status"), "evo.intro");
   setPlain($("evolution-state"), "");
   $("evolution-focus").classList.add("hidden");
-  spectraAnalysis = null;
-  $("spectra-summary").innerHTML = "";
-  $("spectra-table").innerHTML = "";
-  $("spectra-results").classList.add("hidden");
 }
 
 // Como acompanhar: os campos [data-evo] do cartão
@@ -833,9 +745,7 @@ async function runEvolution() {
     if (!resp.ok) throw new Error(data.error || t("evo.error"));
     evolution = data;
     lastEvolutionKey = evolutionKey(payload);
-    rangeDrag = selectedRange = null;
-    selectedFiles = [];
-    renderSelectionBar();
+    refreshRange();      // another preparation or detection: the same range, measured again
     markStale("evolution-plot");
     $("evolution-status").classList.remove("status-error");
     showError("");
@@ -900,13 +810,79 @@ let rangeDrag = null;          // {x0, x1} enquanto arrasta
 let selectedRange = null;      // {x0, x1} depois de soltar
 let selectedFiles = [];        // os arquivos dentro do trecho, na ordem da evolução
 
-// Depois das linhas dos eventos (o arraste delas usa os índices) e dos anéis
+let rangeStats = null;         // last answer of /api/spectra/evolution/stats
+let rangeStatsRequest = 0;     // drops answers for a range already replaced
+
+// Depois das linhas dos eventos (o arraste delas usa os índices) e dos anéis.
+// With the statistics, each track gets its mean (dotted line) and the band
+// of ± one standard deviation over the range, in the track's colour.
 const rangeShapes = () => {
   const r = rangeDrag || selectedRange;
   if (!r) return [];
-  return [{ type: "rect", xref: "x", yref: "paper", x0: Math.min(r.x0, r.x1), x1: Math.max(r.x0, r.x1),
-            y0: 0, y1: 1, fillcolor: "rgba(26, 78, 138, .12)", line: { width: 1, color: "rgba(26, 78, 138, .5)" } }];
+  const x0 = Math.min(r.x0, r.x1), x1 = Math.max(r.x0, r.x1);
+  const formas = [{ type: "rect", xref: "x", yref: "paper", x0, x1, y0: 0, y1: 1,
+                    fillcolor: "rgba(26, 78, 138, .08)", line: { width: 1, color: "rgba(26, 78, 138, .5)" } }];
+  if (rangeDrag || !rangeStats || rangeStats.y !== $("evo-y").value) return formas;
+  rangeStats.tracks.forEach((trilha, i) => {
+    if (trilha.mean == null) return;
+    const cor = PALETTE[i % PALETTE.length];
+    if (trilha.std) {
+      formas.push({ type: "rect", xref: "x", yref: "y", x0, x1, y0: trilha.mean - trilha.std, y1: trilha.mean + trilha.std,
+                    fillcolor: cor, opacity: 0.15, line: { width: 0 } });
+    }
+    formas.push({ type: "line", xref: "x", yref: "y", x0, x1, y0: trilha.mean, y1: trilha.mean,
+                  line: { color: cor, width: 1.5, dash: "dot" } });
+  });
+  return formas;
 };
+
+// The server measures the range (same statistics as a stretch of the Time
+// series tab); the page only shows them
+async function requestRangeStats() {
+  const pedido = ++rangeStatsRequest;
+  rangeStats = null;
+  renderRangeStats();
+  if (!selectedRange || !evolution) return;
+  setText($("evo-selection-stats"), "evo.stats.calculating");
+  try {
+    const resp = await fetch("/api/spectra/evolution/stats", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...evolutionPayload(), start: selectedRange.x0, end: selectedRange.x1 }),
+    });
+    const data = await resp.json();
+    if (pedido !== rangeStatsRequest) return;
+    if (!resp.ok) throw new Error(data.error || t("evo.stats.error"));
+    rangeStats = data;
+    renderRangeStats();
+    renderFocusMark();
+  } catch (err) {
+    if (pedido === rangeStatsRequest) setPlain($("evo-selection-stats"), err.message);
+  }
+}
+
+const COLUNAS_TRECHO = (porTempo) => [
+  ["evo.stats.track", (l) => l.name],
+  ["stats.col.n", (l) => fmtNum(l.n, 0)],
+  ["stats.col.mean", (l) => fmtSig(l.mean)],
+  ["stats.col.std", (l) => fmtSig(l.std)],
+  ["stats.col.min", (l) => fmtSig(l.min)],
+  ["stats.col.max", (l) => fmtSig(l.max)],
+  ["evo.stats.delta", (l) => fmtSig(l.delta)],
+  [porTempo ? "evo.stats.driftTime" : "evo.stats.driftOrder", (l) => fmtSig(l.slope)],
+];
+
+function renderRangeStats() {
+  const box = $("evo-selection-stats");
+  if (!rangeStats) { box.innerHTML = ""; return; }
+  const porTempo = rangeStats.x === "time";
+  const grandeza = t(EVO_Y[rangeStats.y][0]).replace(/\s*\(.*\)$/, "");
+  const titulo = t(porTempo ? "evo.stats.titleTime" : "evo.stats.titleOrder", {
+    start: fmtNum(rangeStats.start, 2), end: fmtNum(rangeStats.end, 2),
+    quantity: grandeza, unit: rangeStats.unit ? ` (${rangeStats.unit})` : "",
+  });
+  box.innerHTML = tabela(titulo, COLUNAS_TRECHO(porTempo), rangeStats.tracks);
+}
 
 function setSelectingRange(on) {
   selectingRange = Boolean(on && evolution);
@@ -916,9 +892,33 @@ function setSelectingRange(on) {
   renderSelectionBar();
 }
 
+// The x scale of the plot: minutes since the first spectrum, or the spectrum number
+const rangeAxis = () => ($("evo-x").value === "time" && evolution?.x === "time" ? "time" : "order");
+
+function filesInRange(r) {
+  return evolution.files.filter((f) => {
+    const x = evolutionX(f);
+    return x >= r.x0 && x <= r.x1;
+  }).map((f) => f.file);
+}
+
+// After a recalculation, a range on the same scale picks its files again and
+// is measured again; on another scale it no longer means anything
+function refreshRange() {
+  rangeDrag = null;
+  if (!selectedRange || selectedRange.axis !== rangeAxis()) { clearRange(); return; }
+  selectedFiles = filesInRange(selectedRange);
+  if (!selectedFiles.length) { clearRange(); return; }
+  renderSelectionBar();
+  requestRangeStats();
+}
+
 function clearRange() {
   rangeDrag = selectedRange = null;
   selectedFiles = [];
+  rangeStats = null;
+  rangeStatsRequest++;
+  renderRangeStats();
   renderFocusMark();
   renderSelectionBar();
 }
@@ -968,13 +968,11 @@ window.addEventListener("mouseup", () => {
   if (!rangeDrag) return;
   const lo = Math.min(rangeDrag.x0, rangeDrag.x1), hi = Math.max(rangeDrag.x0, rangeDrag.x1);
   rangeDrag = null;
-  selectedFiles = evolution.files.filter((f) => {
-    const x = evolutionX(f);
-    return x >= lo && x <= hi;
-  }).map((f) => f.file);
-  selectedRange = selectedFiles.length ? { x0: lo, x1: hi } : null;
+  selectedFiles = filesInRange({ x0: lo, x1: hi });
+  selectedRange = selectedFiles.length ? { x0: lo, x1: hi, axis: rangeAxis() } : null;
   renderFocusMark();
   renderSelectionBar();
+  requestRangeStats();
 });
 
 // Tira do projeto (os arquivos continuam em data/); o desfazer traz de volta
@@ -1006,7 +1004,7 @@ $("btn-evo-sel-remove").addEventListener("click", () => {
   setText($("spectra-status"), "evo.selRemoved", { n: arquivos.length });
 });
 $("btn-evo-sel-clear").addEventListener("click", () => { clearRange(); setSelectingRange(false); });
-onLanguageChange(renderSelectionBar);
+onLanguageChange(() => { renderSelectionBar(); renderRangeStats(); });
 
 function renderEvolution() {
   if (!evolution) return;
@@ -1179,14 +1177,17 @@ $("btn-evolution-help").addEventListener("click", (e) => {
   if (!$("spectra-evolution").open) $("spectra-evolution").open = true;
 });
 $("spectra-evolution").addEventListener("change", (e) => {
+  if (e.target.dataset?.spec !== undefined) { preparationChanged(e); return; }   // the Detection group
   const campo = e.target.dataset?.evo;
   if (!campo) return;
+  if (campo === "kind") scheduleSpectrumPreview();   // the plot marks the other kind of extremum
   if (campo === "reference" && e.target.value.trim() !== "") $("evo-mode").value = "reference";
   syncEvolutionFields();
   markProjectDirty();
   if (campo === "y" || campo === "x") {
     $("viz-evo-y").value = $("evo-y").value;
-    if (campo === "x") { rangeDrag = selectedRange = null; selectedFiles = []; renderSelectionBar(); }   // outra escala
+    if (campo === "x") clearRange();                     // another scale: the range no longer holds
+    else if (campo === "y" && selectedRange) requestRangeStats();   // the same range, another quantity
     renderEvolution();
     return;
   }

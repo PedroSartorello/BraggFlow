@@ -22,6 +22,12 @@ itself did not change: the same input gives the same output as before.
 
 ### Added
 
+- Statistics of a range of the evolution between files: "Selecionar trecho"
+  and a drag on the evolution plot give, for each track and in the quantity
+  of the y axis, n, mean, standard deviation, min, max, the change across the
+  range and the drift, by the same `selection_statistics` as a stretch of
+  the Séries temporais tab (`/api/spectra/evolution/stats`). The plot shows
+  the mean and the ± σ band; the range survives a recalculation.
 - Renaming a raw file from the "1 · Arquivos" list (pencil next to the file,
   in both tabs): the file is renamed on disk, and the saved projects that use
   it and its processed CSVs follow (`/api/files/rename`). Names taken in the
@@ -186,6 +192,14 @@ itself did not change: the same input gives the same output as before.
 
 ### Changed
 
+- Espectros tab: step 3, "Picos e vales", and its results table (with the
+  peaks CSV, the global max/min, FSR, side-lobe suppression and resolution
+  summary) are gone; the evolution between files measures the extrema of
+  every spectrum. Its detection settings (minimum prominence, minimum
+  distance, intensity scale) moved to a "Detecção" group of the evolution
+  card, still part of the spectrum preparation. The spectrum plot marks the
+  extrema of the kind the evolution tracks. The library (`analyse_spectrum`)
+  is unchanged.
 - Séries temporais: a new project starts with every step off. Cleaning, time
   axis, nulls, outliers, Savitzky-Golay and moving average used to come on,
   so the first plot was already filtered. The page has no predefined sensor

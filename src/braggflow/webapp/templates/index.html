@@ -515,29 +515,6 @@
     </div>
   </div>
 
-  <div class="section-label step-label" data-i18n="sidebar.peaks"><span class="step-num">3</span> Picos e vales</div>
-
-  <div class="card enabled">
-    <div class="card-body">
-      <label class="check-row" data-i18n="peaks.max"><input type="checkbox" data-spec="find_max"> Máximos (picos)</label>
-      <label class="check-row" data-i18n="peaks.min"><input type="checkbox" data-spec="find_min"> Mínimos (vales)</label>
-      <label class="field span2" data-i18n="peaks.scale">Escala da intensidade
-        <select data-spec="intensity_scale">
-          <option value="linear" data-i18n="peaks.scaleLinear">Linear — FWHM a meia altura</option>
-          <option value="db" data-i18n="peaks.scaleDb">dB / dBm — banda de 3 dB</option>
-        </select>
-      </label>
-      <label class="field" data-i18n="peaks.prominence">Proeminência mínima
-        <input type="number" step="any" min="0" data-spec="prominence" placeholder="auto: 5% da faixa" data-i18n-placeholder="peaks.prominenceAuto"></label>
-      <label class="field" data-i18n="peaks.minDistance">Distância mínima (nm)
-        <input type="number" step="any" min="0" data-spec="min_distance" placeholder="sem limite" data-i18n-placeholder="common.noLimit"></label>
-      <label class="field" data-i18n="peaks.maxPerType">Máximo por tipo
-        <input type="number" step="1" min="1" max="500" data-spec="max_peaks"></label>
-      <span class="hint span2" data-i18n="peaks.hint">Medido no espectro já recortado e suavizado. Resultados na tabela
-        abaixo do gráfico; o “?” dela explica cada coluna.</span>
-    </div>
-  </div>
-
   </div><!-- /needs-spectra -->
   </div><!-- /tab-spectra-sidebar -->
 
@@ -1037,6 +1014,19 @@
             </select>
           </label>
         </div>
+        <div class="analysis-options evolution-options evo-group" role="group" aria-labelledby="evo-g-detect">
+          <span class="evo-group-title" id="evo-g-detect" data-i18n="evo.detect">Detecção</span>
+          <label class="field" data-i18n="peaks.prominence" title="Quanto o extremo precisa se destacar da vizinhança, na unidade da intensidade. Vazio: 5% da faixa do espectro." data-i18n-title="peaks.help.prominence">Proeminência mínima
+            <input type="number" step="any" min="0" data-spec="prominence" placeholder="auto: 5% da faixa" data-i18n-placeholder="peaks.prominenceAuto"></label>
+          <label class="field" data-i18n="peaks.minDistance" title="Extremos mais próximos que isso (nm) contam como um só: fica o mais proeminente." data-i18n-title="peaks.help.minDistance">Distância mínima (nm)
+            <input type="number" step="any" min="0" data-spec="min_distance" placeholder="sem limite" data-i18n-placeholder="common.noLimit"></label>
+          <label class="field" data-i18n="peaks.scale">Escala da intensidade
+            <select data-spec="intensity_scale">
+              <option value="linear" data-i18n="peaks.scaleLinear">Linear — FWHM a meia altura</option>
+              <option value="db" data-i18n="peaks.scaleDb">dB / dBm — banda de 3 dB</option>
+            </select>
+          </label>
+        </div>
         <div class="analysis-options evolution-options evo-group" role="group" aria-labelledby="evo-g-show">
           <span class="evo-group-title" id="evo-g-show" data-i18n="evo.show">Mostrar</span>
           <label class="field" data-i18n="evo.yAxis">Eixo y
@@ -1099,6 +1089,15 @@
             <dd data-i18n="evo.help.locateMidpoint">Meio entre os dois pontos onde o espectro cruza a meia altura (ou a banda de 3 dB). Não depende do fundo do vale, então serve quando ele é plano, saturado ou ruidoso; em troca, usa só dois pontos e sente a assimetria.</dd>
           </dl>
           <span class="hint" data-i18n="evo.help.locateNote">Centroide, gaussiana, lorentziana e centro da largura precisam da largura do extremo. Onde ela não pôde ser medida (extremo raso demais ou cortado pela borda do espectro), o ponto fica com o vértice de 3 pontos, e o texto acima do gráfico diz em quantos. A busca do extremo em cada arquivo usa sempre o vértice.</span>
+          <strong data-i18n="evo.detect">Detecção</strong>
+          <dl>
+            <dt data-i18n="peaks.prominence">Proeminência mínima</dt>
+            <dd data-i18n="peaks.help.prominence">Quanto o extremo precisa se destacar da vizinhança, na unidade da intensidade.</dd>
+            <dt data-i18n="peaks.minDistance">Distância mínima (nm)</dt>
+            <dd data-i18n="peaks.help.minDistance">Extremos mais próximos que isso contam como um só.</dd>
+            <dt data-i18n="peaks.scale">Escala da intensidade</dt>
+            <dd data-i18n-html="peaks.help.scale">Linear: FWHM. dB/dBm: banda de 3 dB.</dd>
+          </dl>
           <span class="hint" data-i18n="evo.help.detectNote">Os extremos de cada espectro são procurados com o preparo da barra lateral: a suavização, a “Proeminência mínima” e a “Distância mínima” valem aqui. O “Máximo por tipo” não vale: todos os extremos entram na busca.</span>
 
           <strong data-i18n="evo.show">Mostrar</strong>
@@ -1113,6 +1112,8 @@
             <dd data-i18n="evo.help.csv">Baixa a tabela da evolução: um espectro por linha, com o que foi medido em cada trilha.</dd>
             <dt data-i18n="evo.markEvent">Marcar evento</dt>
             <dd data-i18n="evo.help.markEvent">Com o botão ligado, um clique no gráfico da evolução marca um evento (troca de meio, injeção…) e arrastar uma linha a move. Precisa do instante da aquisição dos arquivos. Esc termina.</dd>
+            <dt data-i18n="evo.selectRange">Selecionar trecho</dt>
+            <dd data-i18n="evo.help.selectRange">Arraste no gráfico para escolher um trecho.</dd>
             <dt data-i18n="evo.makeFigure">Fazer figura</dt>
             <dd data-i18n="evo.help.makeFigure">Leva esta evolução para a aba Figura, com os eventos como linhas verticais.</dd>
           </dl>
@@ -1136,6 +1137,7 @@
           <button type="button" id="btn-evo-sel-exclude" class="btn-secondary btn-sm" data-i18n="evo.selExclude">Tirar da evolução</button>
           <button type="button" id="btn-evo-sel-remove" class="btn-secondary btn-sm" data-i18n="evo.selRemove">Remover do projeto</button>
           <button type="button" id="btn-evo-sel-clear" class="btn-link" data-i18n="evo.selClear">Limpar</button>
+          <div id="evo-selection-stats" class="evo-selection-stats" aria-live="polite"></div>
         </div>
         <div class="evolution-events" id="evolution-events-box">
           <div class="events-head">
@@ -1156,89 +1158,6 @@
           <summary id="evolution-table-summary" data-i18n="evo.table">Tabela</summary>
           <div class="table-wrap"><table class="data-table" id="evolution-table"></table></div>
         </details>
-      </div>
-    </details>
-    <details class="card enabled collapsible hidden" id="spectra-results" open>
-      <summary class="card-header">
-        <span data-i18n="peaks.title">Picos e vales</span>
-        <button type="button" class="help-toggle" id="btn-spectra-help"
-                title="O que significa cada campo" aria-label="Ajuda" data-i18n-title="common.helpTitle" data-i18n-aria-label="common.help">?</button>
-      </summary>
-      <div class="card-body">
-        <div class="analysis-options">
-          <div class="spectra-summary" id="spectra-summary"></div>
-          <button type="button" id="btn-spectra-csv" class="btn-secondary btn-sm" data-i18n="common.downloadCsv"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Baixar CSV</button>
-        </div>
-        <div id="spectra-help" class="help-box hidden">
-          <strong data-i18n="peaks.help.choose">O que você escolhe (barra lateral)</strong>
-          <dl>
-            <dt data-i18n="peaks.help.maxMin">Máximos / Mínimos</dt>
-            <dd data-i18n="peaks.help.maxMinText">Quais extremos procurar: picos (reflexão de uma FBG, ressonâncias) e vales
-                (transmissão, bandas de atenuação de TFBG/LPG, franjas de interferômetro).</dd>
-            <dt data-i18n="peaks.scale">Escala da intensidade</dt>
-            <dd data-i18n-html="peaks.help.scale"><em>Linear</em>: a largura é medida a meia proeminência (FWHM).
-                <em>dB/dBm</em>: banda de 3 dB — 3 dB abaixo do pico ou acima do fundo do vale.
-                Use dB quando o arquivo vem do OSA em dBm; vale com menos de 3 dB de
-                profundidade fica sem largura.</dd>
-            <dt data-i18n="peaks.prominence">Proeminência mínima</dt>
-            <dd data-i18n="peaks.help.prominence">Quanto o extremo precisa se destacar da vizinhança, na unidade da intensidade.
-                Vazio = 5% da faixa do espectro. Aumente para ignorar ondulações de ruído.</dd>
-            <dt data-i18n="peaks.minDistance">Distância mínima (nm)</dt>
-            <dd data-i18n="peaks.help.minDistance">Extremos mais próximos que isso viram um só; fica o mais proeminente.</dd>
-            <dt data-i18n="peaks.maxPerType">Máximo por tipo</dt>
-            <dd data-i18n="peaks.help.maxPerType">Mantém só os N extremos mais proeminentes de cada tipo.</dd>
-          </dl>
-
-          <strong data-i18n="peaks.help.table">Tabela</strong>
-          <dl>
-            <dt>λ (nm)</dt>
-            <dd data-i18n="peaks.help.lambda">Posição do extremo refinada por uma parábola nos 3 pontos em torno dele:
-                resolução abaixo do passo da grade do espectro.</dd>
-            <dt data-i18n="peaks.col.fit">λ ajuste (nm)</dt>
-            <dd data-i18n="peaks.help.fit">Vértice da parábola de mínimos quadrados pelos pontos do fundo do vale (ou do topo
-                do pico), a até ⅓ da largura de cada lado. Usa dezenas de pontos, então o ruído
-                pesa bem menos; é a posição padrão da evolução entre arquivos.</dd>
-            <dt data-i18n="peaks.col.intensity">Intensidade</dt>
-            <dd data-i18n="peaks.help.intensity">Valor no extremo (no pico ou no fundo do vale).</dd>
-            <dt data-i18n="peaks.col.prominence">Proeminência</dt>
-            <dd data-i18n="peaks.help.prominenceCol">Altura do pico, ou profundidade do vale, em relação à base mais alta entre os
-                dois lados. Em dB, num vale, é o contraste (extinção) da banda.</dd>
-            <dt data-i18n="peaks.help.width">FWHM / Banda 3 dB</dt>
-            <dd data-i18n="peaks.help.widthText">Largura no nível descrito acima, com interpolação entre amostras. Aparece como
-                linha tracejada no gráfico.</dd>
-            <dt>Q</dt>
-            <dd data-i18n="peaks.help.q">λ dividido pela largura: seletividade da ressonância (quanto maior, mais estreita).</dd>
-            <dt data-i18n="peaks.col.centroid">Centroide (nm)</dt>
-            <dd data-i18n="peaks.help.centroid">Centro de massa da região acima do nível da largura. Menos sensível a ruído e a
-                assimetrias que o ponto de máximo; é como muitos interrogadores demodulam FBGs.</dd>
-            <dt data-i18n="peaks.col.gaussian">λ gaussiana (nm)</dt>
-            <dd data-i18n="evo.help.locateGaussian">Centro de uma gaussiana ajustada aos pontos acima da meia altura (ou da banda de 3 dB). Boa escolha para picos de FBG e outros extremos em forma de sino.</dd>
-            <dt data-i18n="peaks.col.lorentzian">λ lorentziana (nm)</dt>
-            <dd data-i18n="evo.help.locateLorentzian">Centro de uma lorentziana ajustada aos mesmos pontos. Boa escolha para ressonâncias, que costumam ter essa forma: LMR, SPR, anéis e cavidades.</dd>
-            <dt data-i18n="peaks.col.midpoint">Centro da largura (nm)</dt>
-            <dd data-i18n="evo.help.locateMidpoint">Meio entre os dois pontos onde o espectro cruza a meia altura (ou a banda de 3 dB). Não depende do fundo do vale, então serve quando ele é plano, saturado ou ruidoso; em troca, usa só dois pontos e sente a assimetria.</dd>
-            <dt data-i18n="peaks.col.spacing">Δλ anterior (nm)</dt>
-            <dd data-i18n="peaks.help.spacing">Distância ao extremo anterior do mesmo tipo: FSR local de interferômetros e
-                espaçamento entre modos de casca em TFBG/LPG.</dd>
-          </dl>
-
-          <strong data-i18n="peaks.help.summary">Resumo de cada traço</strong>
-          <dl>
-            <dt data-i18n="peaks.help.global">Máximo / mínimo global</dt>
-            <dd data-i18n="peaks.help.globalText">Maior e menor valor do espectro (podem estar nas bordas, onde a busca de
-                extremos não procura).</dd>
-            <dt data-i18n="peaks.help.sideLobe">Supressão de lóbulo lateral</dt>
-            <dd data-i18n="peaks.help.sideLobeText">Diferença entre os dois maiores picos encontrados (SLSR de uma FBG; em dB se a
-                escala for dB).</dd>
-            <dt data-i18n="peaks.help.fsr">FSR médio</dt>
-            <dd data-i18n="peaks.help.fsrText">Média dos Δλ entre extremos vizinhos de cada tipo.</dd>
-            <dt data-i18n="peaks.help.resolution">Resolução</dt>
-            <dd data-i18n="peaks.help.resolutionText">Passo típico da grade em λ; a proeminência usada também é informada.</dd>
-          </dl>
-          <span class="hint" data-i18n="peaks.help.measured">Tudo é medido no espectro inteiro já preparado (recorte, suavização,
-            normalização), não na versão decimada do gráfico.</span>
-        </div>
-        <div class="table-wrap"><table class="data-table" id="spectra-table"></table></div>
       </div>
     </details>
     <div id="spectra-empty" class="empty-state">
