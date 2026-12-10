@@ -38,6 +38,7 @@ import matplotlib
 matplotlib.use("Agg")  # backend sem janela — obrigatório em servidor
 
 from braggflow.analysis import analyse_curve, selection_statistics
+from braggflow.calibration import fit_curve, fit_polynomial, parse_pasted_table, resolve_calibration_options
 from braggflow.i18n import DEFAULT_LANGUAGE, LANGUAGES, num, reset_language, set_language, tr, use_language
 from braggflow.io.processed import (
     channel_quantities,
@@ -123,7 +124,7 @@ MAX_UPLOAD_DEPTH = 3
 
 # Mude junto com o literal API_BUILD em static/js/core.js sempre que as
 # rotas mudarem: é assim que a página percebe um servidor ainda sem reiniciar.
-API_BUILD = "2026-12-10"
+API_BUILD = "2026-12-10b"
 
 bp = Blueprint("braggflow", __name__)
 
@@ -1005,6 +1006,53 @@ def api_spectrum_evolution_stats():
         "unit": "nm" if grandeza in _EVOLUTION_NM else resultado.get("unit", ""),
         "tracks": trilhas,
     })
+
+
+CALIBRATION_CURVE_POINTS = 200     # samples of the fitted curve for the plot
+
+
+@bp.route("/api/calibration/fit", methods=["POST"])
+def api_calibration_fit():
+    """
+    The Calibration tab: reads the pasted (x, y) text and fits the
+    polynomial (``braggflow.calibration``).
+
+    Body: the tab's options (``text``, ``degree``…). The answer always
+    carries ``table``, every pasted line as read, so the page shows what was
+    used; ``fit`` is null and ``message`` says why when there is nothing to
+    fit yet (too few points). Invalid options are a 400.
+    """
+    corpo = request.get_json(silent=True) or {}
+    try:
+        opts = resolve_calibration_options(corpo)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+    tabela = parse_pasted_table(opts["text"])
+    linhas = tabela["rows"]
+    x = np.array([r["x"] for r in linhas], dtype=float)
+    y = np.array([r["y"] for r in linhas], dtype=float)
+    ajuste, curva, mensagem = None, None, ""
+    if linhas:
+        try:
+            ajuste = fit_polynomial(x, y, opts["degree"])
+        except ValueError as e:
+            mensagem = str(e)
+    if ajuste is not None:
+        xc = np.linspace(ajuste["x_min"], ajuste["x_max"], CALIBRATION_CURVE_POINTS)
+        curva = {"x": _to_jsonable(xc), "y": _to_jsonable(fit_curve(ajuste, xc))}
+        ajustado, residuo = ajuste.pop("fitted"), ajuste.pop("residuals")
+    else:
+        ajustado = residuo = np.full(len(linhas), np.nan)
+
+    usado = np.isfinite(x) & np.isfinite(y)
+    tabela["rows"] = [
+        {"line": r["line"], "text": r["text"], "used": bool(u),
+         "x": xv, "y": yv, "fitted": fv, "residual": rv}
+        for r, u, xv, yv, fv, rv in zip(linhas, usado, _to_jsonable(x), _to_jsonable(y),
+                                        _to_jsonable(ajustado), _to_jsonable(residuo))
+    ]
+    return jsonify({"table": tabela, "fit": ajuste, "curve": curva, "message": mensagem})
 
 
 @bp.route("/api/concat/preview", methods=["POST"])

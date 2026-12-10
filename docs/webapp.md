@@ -396,6 +396,21 @@ to the previous (or first) interval, and the step at each marker. Recomputed
 when the markers, the processing or the "relative to the start" view change;
 CSV export.
 
+**Calibração** — a curve fitted to (x, y) pairs you paste: x the reference
+(refractive index, temperature, concentration…) and y the sensor's response
+(λ, Δλ…). Paste two columns straight from a spreadsheet or as text into
+*1 · Dados*: tabs, semicolons or spaces between columns, decimal comma or
+point (a cell with both, such as `1.550,2`, is not guessed: it is left out).
+A first line without numbers is the header and names the axes; only the first
+two columns are used. In *2 · Ajuste*, choose a line, parabola or cubic and,
+optionally, the names and units of x and y. The plot shows the points and the
+curve; below it come the equation, R², adjusted R², the standard deviation of
+the residuals, the number of points, each coefficient with its standard error
+and unit (for a line, the slope is the sensitivity in y-unit per x-unit), and
+every pasted line with whether it was used, the curve's value and the
+residual. The fit is ordinary least squares (`braggflow.calibration`); the
+pasted text, the degree and the names are saved with the project.
+
 **Figura** — publication figures from processed CSVs, spectra or the
 evolution of a valley between spectra. With *Evolução entre espectros*, each
 track is a curve; "Grandeza no eixo Y" (λ, Δλ, intensity, depth, width) is
@@ -462,6 +477,7 @@ build step. `main.js` is the entry point; the modules are:
 | `series.js` | Séries temporais tab: processing options, sensors, setups, file list, plot, processing (one, batch, joined), concatenation |
 | `spectra.js` | Espectros tab: preparation (common or per file), plot, evolution of a valley (detection, λ ref, range statistics) |
 | `viz.js` | Figura tab: data sources, styles (changed options, card summaries, search), markers, figure, copy |
+| `calibration.js` | Calibração tab: pasted (x, y) text, the fit request, plot, coefficients and the table of lines read |
 | `analysis.js` | interval statistics under the Séries temporais plot |
 | `projects.js` | project screen, adding/removing files, save, open, delete, autosave, undo/redo history, unsaved-changes dialog |
 | `tabs.js` | switching tabs |

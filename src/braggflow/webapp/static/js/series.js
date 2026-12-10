@@ -124,7 +124,7 @@ const plotResizer = new ResizeObserver((entries) => {
     Plotly.Plots.resize(target).catch(() => {});
   });
 });
-["plot", "spectra-plot", "evolution-plot"].forEach((id) => plotResizer.observe($(id)));
+["plot", "spectra-plot", "evolution-plot", "calib-plot"].forEach((id) => plotResizer.observe($(id)));
 export const PALETTE = ["#000000", "#800000", "#003366", "#2E8B57", "#8B008B",
                  "#B8860B", "#4B0082", "#006400", "#8B0000", "#00008B"];
 

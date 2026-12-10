@@ -1631,3 +1631,37 @@ def test_an_empty_evolution_stretch_is_refused(webapp, monkeypatch):
     _evolucao_conhecida(monkeypatch)
     resp = client.post("/api/spectra/evolution/stats", json={"y": "wavelength", "start": 2, "end": 2})
     assert resp.status_code == 400 and "trecho" in resp.get_json()["error"]
+
+
+def test_calibration_fit_route(webapp):
+    _, client = webapp
+    # Hand-calculated line (see tests/test_calibration.py): slope 1.1,
+    # intercept 1.1, R² = 1 − 2.7/8.75; plus a header and an unreadable line
+    texto = "n\tλ\n0\t1\n1\t3\n2\t2\nxx\t9\n3\t5"
+    resp = client.post("/api/calibration/fit", json={"text": texto, "degree": 1})
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert data["table"]["header"] == ["n", "λ"]
+    assert [r["used"] for r in data["table"]["rows"]] == [True, True, True, False, True]
+    assert data["table"]["rows"][3]["x"] is None and data["table"]["rows"][3]["line"] == 5
+    np.testing.assert_allclose([c["value"] for c in data["fit"]["coefficients"]], [1.1, 1.1], rtol=1e-12)
+    np.testing.assert_allclose(data["fit"]["r2"], 1 - 2.7 / 8.75, rtol=1e-12)
+    np.testing.assert_allclose(data["table"]["rows"][1]["residual"], 0.8, rtol=1e-12)
+    assert len(data["curve"]["x"]) == len(data["curve"]["y"]) > 2
+    np.testing.assert_allclose([data["curve"]["x"][0], data["curve"]["y"][0]], [0, 1.1], rtol=1e-12)
+
+
+def test_calibration_with_too_few_points_still_shows_the_table(webapp):
+    _, client = webapp
+    resp = client.post("/api/calibration/fit", json={"text": "1\t2", "degree": 1},
+                       headers={"Accept-Language": "en"})
+    data = resp.get_json()
+    assert resp.status_code == 200
+    assert data["fit"] is None and "needs at least 2" in data["message"]
+    assert data["table"]["rows"][0]["used"] is True
+
+
+def test_calibration_rejects_an_invalid_degree(webapp):
+    _, client = webapp
+    resp = client.post("/api/calibration/fit", json={"text": "", "degree": 5})
+    assert resp.status_code == 400 and "error" in resp.get_json()

@@ -22,6 +22,16 @@ itself did not change: the same input gives the same output as before.
 
 ### Added
 
+- A **Calibração** tab: paste two columns, x (the reference: refractive
+  index, temperature…) and y (the sensor's response), straight from a
+  spreadsheet or as text, with decimal comma or point. It fits a line,
+  parabola or cubic by ordinary least squares (`braggflow.calibration`,
+  `/api/calibration/fit`) and shows the points and curve, the equation, R²,
+  adjusted R², the standard deviation of the residuals, each coefficient
+  with its standard error and unit (a line's slope is the sensitivity), and
+  every pasted line with whether it was used. The pasted text, the degree
+  and the axis names are saved with the project (new `calibration` field).
+
 - Statistics of a range of the evolution between files: "Selecionar trecho"
   and a drag on the evolution plot give, for each track and in the quantity
   of the y axis, n, mean, standard deviation, min, max, the change across the

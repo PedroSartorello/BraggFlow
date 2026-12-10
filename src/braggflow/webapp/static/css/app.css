@@ -240,7 +240,7 @@ button { font-family: var(--font); cursor: pointer; }
 
 /* ── Área principal ──────────────────────────────────────────────────── */
 #main { flex: 1; display: flex; flex-direction: column; padding: 14px; gap: 10px; min-width: 0; }
-#tab-series-main, #tab-spectra-main, #tab-viz-main {
+#tab-series-main, #tab-spectra-main, #tab-calib-main, #tab-viz-main {
   flex: 1; display: flex; flex-direction: column; gap: 10px; min-height: 0;
 }
 
@@ -834,3 +834,23 @@ header { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr
   #project-bar { width: auto; margin-left: auto; }
 }
 
+
+/* ── Aba Calibração ──────────────────────────────────────────────────── */
+#tab-calib-main { overflow-y: auto; }
+#calib-plot {
+  flex: 0 0 auto; height: 46vh; min-height: 300px; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-sm); overflow: hidden;
+}
+#calib-text {
+  width: 100%; min-height: 220px; resize: vertical; padding: 6px 8px;
+  font: 12.5px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; tab-size: 12;
+  border: 1px solid var(--field-border); border-radius: 7px; background: #fff; color: var(--text);
+}
+#calib-result-card { flex: 0 0 auto; }
+.calib-equation { font-size: 15px; font-weight: 600; color: var(--text); margin-bottom: 10px; overflow-wrap: anywhere; }
+.calib-measures { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-bottom: 10px; }
+.calib-measure { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); }
+.calib-measure strong { font-size: 16px; color: var(--text); font-variant-numeric: tabular-nums; }
+#calib-table td, #calib-coefficients td { font-variant-numeric: tabular-nums; }
+.calib-unused td { color: var(--danger); }
+#calib-coefficients th:nth-child(2), #calib-coefficients td:nth-child(2) { text-align: right; }

@@ -399,12 +399,27 @@ MESSAGES = {
                          "en": "Choose a stretch with different start and end."},
     "app.processFirst": {"pt": "Processe um arquivo antes de calcular as estatísticas.",
                          "en": "Process a file before calculating the statistics."},
+    # Calibração (calibration.py)
+    "calib.degree": {"pt": "Grau do polinômio inválido: {degree} (use de 1 a {max}).",
+                     "en": "Invalid polynomial degree: {degree} (use 1 to {max})."},
+    "calib.lengths": {"pt": "x e y precisam ter o mesmo número de valores.",
+                      "en": "x and y need the same number of values."},
+    "calib.tooFew": {"pt": "{n} ponto(s) com x e y válidos: o grau {degree} precisa de pelo menos {needed}.",
+                     "en": "{n} point(s) with valid x and y: degree {degree} needs at least {needed}."},
+    "calib.distinctX": {"pt": "O grau {degree} precisa de pelo menos {needed} valores de x diferentes.",
+                        "en": "Degree {degree} needs at least {needed} different x values."},
 }
 
 
-# Nomes dos campos das opções (specs de processing/spectra.py e
-# visualization/figure.py), para os erros em inglês
+# Nomes dos campos das opções (specs de processing/spectra.py,
+# visualization/figure.py e calibration.py), para os erros em inglês
 FIELD_LABELS_EN = {
+    "Dados": "Data",
+    "Grau do polinômio": "Polynomial degree",
+    "Nome de x": "x name",
+    "Unidade de x": "x unit",
+    "Nome de y": "y name",
+    "Unidade de y": "y unit",
     "Espectro da fonte": "Source spectrum",
     "Ruído de fundo": "Background noise",
     "Saída da transmissão": "Transmission output",

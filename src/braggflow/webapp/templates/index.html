@@ -104,6 +104,7 @@
   <div id="tabs" role="tablist" aria-label="Área de trabalho" data-i18n-aria-label="tabs.label">
     <button type="button" class="tab active" data-tab="series" role="tab" id="tab-series" aria-selected="true" aria-controls="tab-series-main" data-i18n="tabs.series">Séries temporais</button>
     <button type="button" class="tab" data-tab="spectra" role="tab" id="tab-spectra" aria-selected="false" aria-controls="tab-spectra-main" tabindex="-1" data-i18n="tabs.spectra">Espectros</button>
+    <button type="button" class="tab" data-tab="calib" role="tab" id="tab-calib" aria-selected="false" aria-controls="tab-calib-main" tabindex="-1" data-i18n="tabs.calib">Calibração</button>
     <button type="button" class="tab" data-tab="viz" role="tab" id="tab-viz" aria-selected="false" aria-controls="tab-viz-main" tabindex="-1" data-i18n="tabs.viz">Figura</button>
   </div>
 
@@ -820,6 +821,37 @@
 
 
   </div><!-- /tab-viz-sidebar -->
+
+  <div id="tab-calib-sidebar" class="hidden">
+  <div class="section-label step-label" data-i18n="calib.dataStep"><span class="step-num">1</span> Dados</div>
+  <div class="card enabled">
+    <div class="card-body" style="grid-template-columns: 1fr;">
+      <label class="field" data-i18n="calib.paste">Cole duas colunas: x (referência) e y (resposta do sensor)
+        <textarea id="calib-text" data-calib="text" rows="14" spellcheck="false" autocomplete="off"
+                  placeholder="n&#9;λ&#10;1,3330&#9;1550,20&#10;1,3450&#9;1552,85&#10;…" data-i18n-placeholder="calib.pastePlaceholder"></textarea>
+      </label>
+      <span class="hint" data-i18n="calib.pasteHint">Direto de uma planilha (Excel, Origin) ou como texto: colunas separadas por tabulação, ponto e vírgula ou espaços; vírgula ou ponto decimal. Uma 1ª linha sem números é o cabeçalho. Só as duas primeiras colunas são usadas.</span>
+    </div>
+  </div>
+
+  <div class="section-label step-label" data-i18n="calib.fitStep"><span class="step-num">2</span> Ajuste</div>
+  <div class="card enabled">
+    <div class="card-body">
+      <label class="field span2" data-i18n="calib.degree">Curva
+        <select id="calib-degree" data-calib="degree">
+          <option value="1" data-i18n="calib.degree1">reta (grau 1)</option>
+          <option value="2" data-i18n="calib.degree2">parábola (grau 2)</option>
+          <option value="3" data-i18n="calib.degree3">cúbica (grau 3)</option>
+        </select>
+      </label>
+      <label class="field" data-i18n="calib.xLabel">Nome de x <input type="text" data-calib="x_label" placeholder="n" autocomplete="off"></label>
+      <label class="field" data-i18n="calib.xUnit">Unidade de x <input type="text" data-calib="x_unit" placeholder="RIU" autocomplete="off"></label>
+      <label class="field" data-i18n="calib.yLabel">Nome de y <input type="text" data-calib="y_label" placeholder="λ" autocomplete="off"></label>
+      <label class="field" data-i18n="calib.yUnit">Unidade de y <input type="text" data-calib="y_unit" placeholder="nm" autocomplete="off"></label>
+      <span class="hint span2" data-i18n="calib.namesHint">Os nomes e as unidades só rotulam o gráfico e os coeficientes; vazios, valem os do cabeçalho colado.</span>
+    </div>
+  </div>
+  </div><!-- /tab-calib-sidebar -->
 </div>
 
 <div id="main">
@@ -1198,6 +1230,18 @@
       <img id="viz-img" class="hidden zoom-fit" alt="Figura gerada" data-i18n-alt="viz.imageAlt">
     </div>
 
+  </div>
+
+  <div id="tab-calib-main" class="hidden">
+    <div id="status-calib" class="status-bar">
+      <span id="calib-status" data-i18n="calib.statusStart">Cole os dados na barra lateral.</span>
+    </div>
+    <div id="calib-plot"></div>
+    <div class="card enabled" id="calib-result-card">
+      <div id="calib-result" aria-live="polite"></div>
+      <div class="sub-label" data-i18n="calib.pointsTitle">Pontos lidos</div>
+      <div class="table-wrap"><table class="data-table" id="calib-table"></table></div>
+    </div>
   </div>
 </div>
 </div><!-- /content -->

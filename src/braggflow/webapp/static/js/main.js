@@ -2,6 +2,7 @@
 // atalhos de teclado) e a inicialização da página. Os demais módulos chegam
 // pelas importações (tabs.js via series.js, analysis.js via spectra.js).
 
+import { fitNow } from "./calibration.js";
 import { $, checkServerBuild, showError, syncCardStyles, toggleStep } from "./core.js";
 import { applySetup, loadChannels, loadFileList, loadSetupList, processData, scheduleAutoProcess, syncTempChannels } from "./series.js";
 import { previewSpectrum } from "./spectra.js";
@@ -24,6 +25,7 @@ $("sidebar").addEventListener("change", async (e) => {
   if (el.matches(".pick-series, .pick-spectrum, .list-filter, #auto-process, #file-upload, #spectra-upload, #spectra-upload-dir")) return;
   markProjectDirty();
   if (el.closest("#tab-spectra-sidebar")) return;   // espectros: spectra.js cuida (não reprocessa as séries)
+  if (el.closest("#tab-calib-sidebar")) return;     // calibração: calibration.js cuida
   if (el.closest("#tab-viz-sidebar")) {
     await onVizChange(el);  // aba de visualização: atualiza a figura, não o processamento
     return;
@@ -63,6 +65,7 @@ document.addEventListener("keydown", (e) => {
   if (!e.ctrlKey || e.key !== "Enter") return;
   if (!$("tab-series-sidebar").classList.contains("hidden")) processData();
   else if (!$("tab-spectra-sidebar").classList.contains("hidden")) previewSpectrum();
+  else if (!$("tab-calib-sidebar").classList.contains("hidden")) fitNow();
   else generateFigure();
 });
 

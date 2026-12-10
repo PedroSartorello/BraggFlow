@@ -9,6 +9,7 @@ import { addSpectraToProject, applySpectraProject, evolutionEventsList, evolutio
 import { addMarkerRow, applySourceMode, applyStyle, channelStyleMemory, collectMarkers, collectStyle, drawPlotMarkers, loadVizSources, refreshVizCurves, rememberChannelStyles, vizSource } from "./viz.js";
 import { switchTab } from "./tabs.js";
 import { resetAnalysis } from "./analysis.js";
+import { applyCalibrationProject, calibrationOptions, resetCalibration } from "./calibration.js";
 
 export function fileRow(path, { selected, onSelect, checkbox, note }) {
   const row = document.createElement("div");
@@ -115,6 +116,7 @@ function clearProjectState() {
   if (shared.figureOptions) applyStyle(shared.figureOptions.style);
   resetSpectraAnalyses();
   resetSpectraProject();
+  resetCalibration();
   renderSeriesFiles();
   renderSpectraFiles();
   clearSelection({ redraw: false });
@@ -648,6 +650,7 @@ function collectProject() {
     spectra_settings: commonSpectrumSettings(),
     evolution: evolutionOptions(),
     evolution_events: evolutionEventsList(),
+    calibration: calibrationOptions(),
     markers: collectMarkers(),
     source: vizSource(),
     viz_sources: { series: marked("viz-series-source"), spectra: marked("viz-spectrum-source") },
@@ -725,6 +728,7 @@ async function applyProjectData(project) {
     state.processing = entry.processing;
   });
   applySpectraProject(project);
+  applyCalibrationProject(project);
   $("card-concat").open = Boolean(project.join_series);
   renderSeriesFiles();
   renderSpectraFiles();

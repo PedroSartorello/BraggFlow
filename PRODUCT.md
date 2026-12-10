@@ -91,13 +91,15 @@ that can be traced back and reproduced, without leaving the tool.
 
 ## Capabilities and Constraints
 
-- **Three tabs:**
+- **Four tabs:**
   - *Séries temporais*: processing steps, plot per channel or overlaid,
     measuring a stretch, markers and interval statistics.
   - *Espectros*: one preparation for every spectrum or one per file,
     transmission from raw data, and the evolution of a valley (or peak)
     between files, with a reference wavelength, events and the mean and
     standard deviation of a range.
+  - *Calibração*: pasted (x, y) pairs, a fitted line or polynomial, R² and
+    the coefficients with their standard errors.
   - *Figura*: publication figures from processed CSVs, spectra or the
     evolution.
 - **Front end.** Plain ES modules with no build step. Plotly draws the

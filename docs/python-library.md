@@ -188,6 +188,27 @@ result["intervals"][1]["delta"]      # degrau em relação ao patamar anterior
 result["steps"][0]["step"]           # degrau na primeira marcação
 ```
 
+### Calibration
+
+The Calibração tab of the web app fits a polynomial to (x, y) pairs:
+x the reference value, y the sensor's response. The same functions read
+pasted text and fit from Python:
+
+```python
+from braggflow.calibration import fit_polynomial, parse_pasted_table
+
+table = parse_pasted_table("n\tλ\n1,333\t1550,2\n1,350\t1561,8\n1,370\t1576,8")
+x = [r["x"] for r in table["rows"]]
+y = [r["y"] for r in table["rows"]]
+fit = fit_polynomial(x, y, degree=1)
+fit["coefficients"][1]       # {"power": 1, "value": slope, "stderr": its standard error}
+fit["r2"], fit["r2_adjusted"], fit["residual_std"]
+```
+
+The fit is ordinary least squares, solved in a centred and scaled x so that
+data far from zero (n ≈ 1.33, λ ≈ 1550 nm) keep their precision. Points with
+a missing x or y are left out and counted in `n_missing`.
+
 ### Projects
 
 A project bundles one analysis under a name: the interrogator file, the
@@ -293,6 +314,7 @@ BraggFlow/
     processing/            # Cleaning, time base, filters, normalization, compensation, spectra
     visualization/         # Quick plots and styleable publication figures
     analysis.py            # Interval statistics driven by the markers
+    calibration.py         # Pasted (x, y) data and the polynomial fit of the Calibração tab
     sensors.py             # Sensor setups
     projects.py            # Saved projects (files + steps + markers + style)
     options.py             # Validation of options coming from the UI

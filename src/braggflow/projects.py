@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from .calibration import resolve_calibration_options
 from .i18n import tr
 from .paths import write_text_atomic
 from .processing.spectra import (
@@ -74,6 +75,7 @@ class Project:
     spectra_settings: Optional[dict] = None
     evolution: dict = field(default_factory=dict)       # como acompanhar os vales
     evolution_events: List[dict] = field(default_factory=list)   # {at, label, color}
+    calibration: dict = field(default_factory=dict)     # aba Calibração: texto colado e ajuste
     source: str = "series"                              # "spectra" ou "evolution"
     viz_sources: Dict[str, List[str]] = field(default_factory=dict)
     channels: List[str] = field(default_factory=list)   # curvas marcadas
@@ -119,6 +121,7 @@ class Project:
                                                               prefix="[preparo comum] ")
         self.evolution = resolve_evolution_options(self.evolution or {})
         self.evolution_events = parse_evolution_events(self.evolution_events)
+        self.calibration = resolve_calibration_options(self.calibration or {})
         self.viz_sources = {
             key: [str(path) for path in (self.viz_sources or {}).get(key, [])]
             for key in ("series", "spectra")
@@ -163,6 +166,7 @@ class Project:
             "spectra_settings": self.spectra_settings,
             "evolution": self.evolution,
             "evolution_events": self.evolution_events,
+            "calibration": self.calibration,
             "source": self.source,
             "viz_sources": self.viz_sources,
             "channels": self.channels,
@@ -188,6 +192,7 @@ class Project:
             spectra_settings=data.get("spectra_settings"),
             evolution=data.get("evolution") or {},
             evolution_events=data.get("evolution_events") or [],
+            calibration=data.get("calibration") or {},
             source=str(data.get("source") or "series"),
             viz_sources=data.get("viz_sources") or {},
             channels=data.get("channels") or [],

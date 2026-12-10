@@ -1,5 +1,6 @@
 // Troca de abas.
 
+import { openCalibTab } from "./calibration.js";
 import { $, showError } from "./core.js";
 import { openSpectraTab } from "./spectra.js";
 import { openVizTab, placeMarkerList } from "./viz.js";
@@ -11,14 +12,15 @@ export function switchTab(name) {
     b.setAttribute("aria-selected", String(ativa));
     b.tabIndex = ativa ? 0 : -1;
   });
-  ["series", "spectra", "viz"].forEach((tab) => {
+  ["series", "spectra", "calib", "viz"].forEach((tab) => {
     $(`tab-${tab}-sidebar`).classList.toggle("hidden", tab !== name);
     $(`tab-${tab}-main`).classList.toggle("hidden", tab !== name);
   });
   showError("");
-  if (name !== "spectra") placeMarkerList(name);
+  if (!["spectra", "calib"].includes(name)) placeMarkerList(name);
   if (name === "viz") openVizTab();
   if (name === "spectra") openSpectraTab();
+  if (name === "calib") openCalibTab();
 }
 
 // ── Wiring ───────────────────────────────────────────────────────────────────

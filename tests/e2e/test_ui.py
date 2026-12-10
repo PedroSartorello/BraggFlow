@@ -1445,6 +1445,9 @@ def test_project_dialog_keeps_focus_and_tabs_answer_to_arrows(app):
     expect(app.locator("#tab-spectra")).to_have_attribute("aria-selected", "true")
     expect(app.locator("#tab-spectra-main")).to_be_visible()
     app.keyboard.press("ArrowRight")
+    expect(app.locator("#tab-calib")).to_be_focused()
+    expect(app.locator("#tab-calib-main")).to_be_visible()
+    app.keyboard.press("ArrowRight")
     expect(app.locator("#tab-viz")).to_be_focused()
     expect(app.locator("#tab-series")).to_have_attribute("aria-selected", "false")
 
@@ -1633,3 +1636,30 @@ def test_language_can_be_chosen_before_opening_a_project(app):
     expect(app.locator('input[name="ui-language"][value="en"]')).to_be_checked()
     novo_projeto(app, "Gate")
     expect(app.locator("#status-text")).to_have_text('Project "Gate": add the time-series files.')
+
+
+def test_pasted_calibration_data_is_fitted_and_kept_with_the_project(app, data_dir):
+    novo_projeto(app, "Calibração")
+    app.click("#tab-calib")
+    # Hand-calculated line (tests/test_calibration.py): intercept 1.1, slope 1.1,
+    # R² = 1 − 2.7/8.75 = 0.691429; a header and one unreadable line
+    app.fill("#calib-text", "n\tλ\n0\t1\n1\t3\n2\t2\nxx\t9\n3\t5")
+    expect(app.locator("#calib-equation")).to_have_text("λ = 1,1 + 1,1 · n")
+    expect(app.locator(".calib-measure", has_text="R²").first).to_contain_text("0,691429")
+    expect(app.locator("#calib-status")).to_contain_text("4 de 5 linhas usadas")
+    expect(app.locator("#calib-table .calib-unused")).to_have_count(1)
+    expect(app.locator("#calib-plot .scatterlayer .trace")).to_have_count(2)   # pontos e curva
+
+    app.select_option("#calib-degree", "2")
+    expect(app.locator("#calib-coefficients tbody tr")).to_have_count(3)
+    expect(app.locator("#save-state")).to_contain_text("salvo às")
+    salvo = projeto_no_disco(data_dir, "Calibração")["calibration"]
+    assert salvo["degree"] == 2 and salvo["text"].startswith("n\tλ\n0\t1")
+
+    app.reload()
+    app.locator("#gate-projects .gate-row", has_text="Calibração").click()
+    expect(app.locator("#project-gate")).to_be_hidden()
+    app.click("#tab-calib")
+    expect(app.locator("#calib-text")).to_have_value("n\tλ\n0\t1\n1\t3\n2\t2\nxx\t9\n3\t5")
+    expect(app.locator("#calib-degree")).to_have_value("2")
+    expect(app.locator("#calib-coefficients tbody tr")).to_have_count(3)
