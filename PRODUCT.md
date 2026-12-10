@@ -85,8 +85,7 @@ that can be traced back and reproduced, without leaving the tool.
   - whole folders of spectra from one test.
 - **Outputs:**
   - processed CSV with JSON provenance;
-  - CSV tables (interval statistics, peaks and valleys, evolution between
-    spectra);
+  - CSV tables (interval statistics, evolution between spectra);
   - figures as PDF, PNG, SVG, EPS or TIFF at journal sizes;
   - PNG on the clipboard for slides.
 
@@ -96,8 +95,9 @@ that can be traced back and reproduced, without leaving the tool.
   - *Séries temporais*: processing steps, plot per channel or overlaid,
     measuring a stretch, markers and interval statistics.
   - *Espectros*: one preparation for every spectrum or one per file,
-    transmission from raw data, peaks and valleys, and the evolution of a
-    valley between files, with a reference wavelength and events.
+    transmission from raw data, and the evolution of a valley (or peak)
+    between files, with a reference wavelength, events and the mean and
+    standard deviation of a range.
   - *Figura*: publication figures from processed CSVs, spectra or the
     evolution.
 - **Front end.** Plain ES modules with no build step. Plotly draws the

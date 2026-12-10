@@ -124,7 +124,7 @@ are redrawn in the new language.
 
 - **Numbers** follow the interface language: `1.550,25` in Portuguese,
   `1,550.25` in English, in status lines, tables, plots and the CSVs the page
-  builds (interval statistics, peaks and valleys, evolution). Those CSVs use
+  builds (interval statistics, evolution). Those CSVs use
   `;` and a decimal comma in Portuguese, as Excel in Portuguese opens them,
   and `,` with a decimal point in English; the evolution CSV, made to be read
   back, has no thousands separator. Number fields are drawn by the
@@ -292,11 +292,10 @@ outside the project, stays chosen and is marked "(fora do projeto)". The prepara
    so shallow valleys on a sloping baseline (LMR, SPR, fringes) stand out.
 4. Normalisation and vertical offset.
 
-Detection of maxima and minima with position by six techniques (3-point
-vertex; vertex of a least-squares parabola fitted to the bottom, "λ ajuste";
-centroid; centre of a fitted Gaussian and of a fitted Lorentzian; midpoint
-between the two crossings of the width level), prominence, FWHM or 3-dB band,
-Q factor and spacing; results table with CSV export.
+The spectrum plot marks the extrema of the kind the evolution tracks
+(valleys or peaks), the ones "Marcar no gráfico" snaps to. There is no
+separate peaks-and-valleys step: the evolution measures every extremum of
+every spectrum, with the detection set in its own card (below).
 
 *Evolução entre arquivos* (under the spectrum plot) follows a valley (or
 peak) across the spectra of the project, in acquisition order (header `Date:`
@@ -337,10 +336,27 @@ each technique and when to use it.
 Clicking a point of the evolution opens that spectrum above; the arrow buttons walk through
 the files in evolution order, and "Tirar da evolução" leaves an outlier out
 (the file stays in the project, struck through in the list; "Devolver todos"
-brings them back). To clean a stretch at once, "Selecionar trecho" and a drag
-on the evolution plot pick the files in that range; the bar under the plot
-counts them and offers "Tirar da evolução" or "Remover do projeto" (the files
-stay in `data/`). Both are undone with Ctrl+Z; Esc cancels the selection. Files that cannot be read are skipped with a warning
+brings them back).
+
+*Detecção*, in the evolution card, sets how the extrema of each spectrum are
+found: the minimum prominence (empty: 5% of the spectrum's range), the
+minimum distance between extrema and the intensity scale (linear, with the
+FWHM at half prominence, or dB/dBm, with the 3-dB band). They are part of
+the spectrum preparation, so they follow "Mesmo preparo para todos" and are
+saved with it.
+
+*Selecionar trecho* and a drag on the evolution plot pick a range. Under the
+plot, for each track and in the quantity of the y axis, come the number of
+points, the mean, the standard deviation, the minimum and maximum, the change
+across the range and the drift (per minute, or per spectrum on the file
+axis), measured by the server with `selection_statistics`, the same as a
+stretch of the Séries temporais tab (`/api/spectra/evolution/stats`, the end
+of the range included). The plot shows the mean as a dotted line and the
+band of ± one standard deviation. The range stays through a recalculation
+(another preparation or detection) and is measured again; changing the x axis
+clears it. The files of the range can also leave the evolution ("Tirar da
+evolução") or the project ("Remover do projeto"; they stay in `data/`), both
+undone with Ctrl+Z; Esc cancels the selection. Files that cannot be read are skipped with a warning
 instead of stopping the calculation, and so are files without a valley in the
 window (an empty point). The prepared spectra and their valleys are cached by
 file, preparation, source and dark: changing λ ref, the window, the mode or
@@ -444,7 +460,7 @@ build step. `main.js` is the entry point; the modules are:
 | `core.js` | `$`, error bar, `setText` and `setReadout`, the `fetch` wrapper (it adds `Accept-Language`) and the server version check; imports only `i18n.js` |
 | `state.js` | files of the project and what each one keeps; `shared`, the variables read and changed by more than one module |
 | `series.js` | Séries temporais tab: processing options, sensors, setups, file list, plot, processing (one, batch, joined), concatenation |
-| `spectra.js` | Espectros tab: preparation (common or per file), plot, peaks and valleys, evolution of a valley and λ ref |
+| `spectra.js` | Espectros tab: preparation (common or per file), plot, evolution of a valley (detection, λ ref, range statistics) |
 | `viz.js` | Figura tab: data sources, styles (changed options, card summaries, search), markers, figure, copy |
 | `analysis.js` | interval statistics under the Séries temporais plot |
 | `projects.js` | project screen, adding/removing files, save, open, delete, autosave, undo/redo history, unsaved-changes dialog |

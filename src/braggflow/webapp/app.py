@@ -123,7 +123,7 @@ MAX_UPLOAD_DEPTH = 3
 
 # Mude junto com o literal API_BUILD em static/js/core.js sempre que as
 # rotas mudarem: é assim que a página percebe um servidor ainda sem reiniciar.
-API_BUILD = "2026-11-10"
+API_BUILD = "2026-12-10"
 
 bp = Blueprint("braggflow", __name__)
 
@@ -959,6 +959,52 @@ def api_spectrum_evolution():
     except Exception as e:
         return jsonify({"error": str(e)}), 400
     return jsonify(resultado)
+
+
+# Quantities of the evolution measured in nm; the others take the unit of the
+# prepared spectrum (%, dB, a.u.…)
+_EVOLUTION_NM = ("wavelength", "delta", "fwhm")
+
+
+@bp.route("/api/spectra/evolution/stats", methods=["POST"])
+def api_spectrum_evolution_stats():
+    """
+    Statistics of a stretch of the evolution plot, for each track, in the
+    quantity of the y axis: mean, standard deviation, min, max, the change
+    across the stretch and the drift, by ``selection_statistics`` (the same
+    measure as a stretch of the Time series tab).
+
+    Body: the request of ``/api/spectra/evolution`` plus ``start`` and
+    ``end`` on the plot's x axis, both included: minutes since the first
+    spectrum when the axis is time, the spectrum number when it is the file
+    order. The drift is per minute or per spectrum accordingly.
+    """
+    corpo = request.get_json(silent=True) or {}
+    try:
+        inicio, fim = as_float(corpo.get("start")), as_float(corpo.get("end"))
+        if inicio is None or fim is None or not fim > inicio:
+            raise ValueError(tr("app.emptyStretch"))
+        opts = resolve_evolution_options(corpo)
+        resultado = _compute_evolution(corpo)
+        por_tempo = opts["x"] == "time" and resultado["x"] == "time"
+        x = np.array([f["elapsed_s"] / 60.0 if por_tempo else f["index"] for f in resultado["files"]], dtype=float)
+        grandeza = opts["y"]
+        # selection_statistics leaves the end out (stretches that touch);
+        # here the points selected on the plot include the one at the edge
+        ate = float(np.nextafter(fim, np.inf))
+        trilhas = []
+        for trilha in resultado["tracks"]:
+            y = np.array([np.nan if p is None or p.get(grandeza) is None else p[grandeza]
+                          for p in trilha["points"]], dtype=float)
+            trilhas.append({"key": trilha["key"], "name": trilha["name"],
+                            **selection_statistics(x, y, inicio, ate)})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify({
+        "x": "time" if por_tempo else "order", "y": grandeza, "start": inicio, "end": fim,
+        "unit": "nm" if grandeza in _EVOLUTION_NM else resultado.get("unit", ""),
+        "tracks": trilhas,
+    })
 
 
 @bp.route("/api/concat/preview", methods=["POST"])
