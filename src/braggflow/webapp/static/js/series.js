@@ -11,6 +11,7 @@ import { addSpectraToProject, renderSpectraFiles } from "./spectra.js";
 import { collectMarkerTimes, markerLayout, moveMarker, onPlotClick } from "./viz.js";
 import { numeroOuTraco, resetAnalysis, scheduleAnalysis } from "./analysis.js";
 import { switchTab } from "./tabs.js";
+import { addCalibrationRow } from "./calibration.js";
 import { addFileToProject, fileRow, markProjectDirty, renderEmptyFiles, renderFilePicker } from "./projects.js";
 
 // ── Coleta das opções do formulário ─────────────────────────────────────────
@@ -124,7 +125,7 @@ const plotResizer = new ResizeObserver((entries) => {
     Plotly.Plots.resize(target).catch(() => {});
   });
 });
-["plot", "spectra-plot", "evolution-plot"].forEach((id) => plotResizer.observe($(id)));
+["plot", "spectra-plot", "evolution-plot", "calib-plot"].forEach((id) => plotResizer.observe($(id)));
 export const PALETTE = ["#000000", "#800000", "#003366", "#2E8B57", "#8B008B",
                  "#B8860B", "#4B0082", "#006400", "#8B0000", "#00008B"];
 
@@ -446,6 +447,19 @@ $("plot-relative").addEventListener("change", () => {
 document.querySelectorAll('input[name="plot-tool"]').forEach((el) =>
   el.addEventListener("change", () => setPlotTool(el.value)));
 $("btn-selection-clear").addEventListener("click", () => clearSelection());
+// O trecho medido vira uma linha da calibração: os números são os do
+// servidor (/api/series/stats), guardados como estavam ao enviar
+$("btn-selection-calib").addEventListener("click", () => {
+  if (!lastStats || !lastPlotOptions) return;
+  const arquivo = (lastPlotOptions.files || [lastPlotOptions.file]).filter(Boolean).map(baseName).join(" + ");
+  const n = addCalibrationRow({
+    source: "series", file: arquivo, start: lastStats.start, end: lastStats.end, axis: "s",
+    unit: lastStats.channels[0]?.unit || "", relative: plotRelative(),
+    label: `${arquivo} · ${fmtNum(lastStats.start, 2)}–${fmtNum(lastStats.end, 2)} s`,
+    curves: lastStats.channels.map((c) => ({ key: c.channel, name: c.channel, mean: c.mean, std: c.std, n: c.n })),
+  });
+  setText($("selection-note"), "calib.sent", { n });
+});
 $("btn-selection-copy").addEventListener("click", async () => {
   const texto = selectionText();
   if (!texto) return;

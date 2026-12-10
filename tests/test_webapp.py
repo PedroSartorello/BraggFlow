@@ -1631,3 +1631,50 @@ def test_an_empty_evolution_stretch_is_refused(webapp, monkeypatch):
     _evolucao_conhecida(monkeypatch)
     resp = client.post("/api/spectra/evolution/stats", json={"y": "wavelength", "start": 2, "end": 2})
     assert resp.status_code == 400 and "trecho" in resp.get_json()["error"]
+
+
+def _calibration_row(x, mean, unit="nm"):
+    return {"x": x, "source": "spectra", "unit": unit, "start": 0, "end": 1,
+            "curves": [{"key": "vale", "name": "vale", "mean": mean, "std": 0.02, "n": 10}]}
+
+
+def test_calibration_fit_route(webapp):
+    _, client = webapp
+    # Hand-calculated line (see tests/test_calibration.py): x = 0..3 and
+    # y = 1, 3, 2, 5 give slope 1.1 and R² = 1 − 2.7/8.75; with the first row
+    # as baseline, y = 0, 2, 1, 4 and only the intercept moves (1.1 − 1 = 0.1)
+    linhas = [_calibration_row(0, 1.0), _calibration_row(1, 3.0), _calibration_row(2, 2.0),
+              _calibration_row(None, 9.0), _calibration_row(3, 5.0)]
+    resp = client.post("/api/calibration/fit", json={"points": linhas, "degree": 1, "baseline": 0})
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert [r["used"] for r in data["rows"]] == [True, True, True, False, True]
+    assert data["rows"][3]["reason"] == "no_x"
+    assert [r["y"] for r in data["rows"][:3]] == [0.0, 2.0, 1.0]
+    assert data["rows"][1]["y_raw"] == 3.0 and data["rows"][1]["std"] == 0.02
+    assert data["curve"] == "vale" and data["unit"] == "nm" and data["baseline_value"] == 1.0
+    np.testing.assert_allclose([c["value"] for c in data["fit"]["coefficients"]], [0.1, 1.1], rtol=1e-12)
+    np.testing.assert_allclose(data["fit"]["r2"], 1 - 2.7 / 8.75, rtol=1e-12)
+    np.testing.assert_allclose(data["rows"][1]["residual"], 0.8, rtol=1e-12)
+    assert len(data["fit_curve"]["x"]) == len(data["fit_curve"]["y"]) > 2
+
+
+def test_calibration_problems_still_show_the_rows(webapp):
+    _, client = webapp
+    resp = client.post("/api/calibration/fit", headers={"Accept-Language": "en"},
+                       json={"points": [_calibration_row(1, 2.0)], "degree": 1})
+    data = resp.get_json()
+    assert resp.status_code == 200
+    assert data["fit"] is None and "needs at least 2" in data["message"]
+    assert data["rows"][0]["used"] is True
+
+    misturadas = [_calibration_row(1, 2.0), _calibration_row(2, 3.0, unit="pm")]
+    data = client.post("/api/calibration/fit", headers={"Accept-Language": "en"},
+                       json={"points": misturadas}).get_json()
+    assert data["fit"] is None and "different units" in data["message"] and len(data["rows"]) == 2
+
+
+def test_calibration_rejects_an_invalid_degree(webapp):
+    _, client = webapp
+    resp = client.post("/api/calibration/fit", json={"points": [], "degree": 5})
+    assert resp.status_code == 400 and "error" in resp.get_json()

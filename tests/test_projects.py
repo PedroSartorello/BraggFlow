@@ -201,3 +201,25 @@ def test_sensor_without_band_values_does_not_break_the_project():
                      "nominal_wavelength": None}],
     }])
     assert project.series[0]["sensors"][0]["band"] is None
+
+
+def test_calibration_tab_is_kept_with_the_project(tmp_path):
+    linha = {"x": "1,333", "source": "spectra", "label": "vale · 10–18 min", "unit": "nm",
+             "start": 10, "end": 18, "axis": "min", "quantity": "wavelength",
+             "curves": [{"key": "vale", "name": "Vale", "mean": 1550.21, "std": 0.02, "n": 24}]}
+    path = tmp_path / "ensaio.json"
+    _project(calibration={"points": [linha], "baseline": 0, "degree": "2", "x_unit": "RIU"}).save(path)
+    loaded = Project.load(path).calibration
+    assert loaded["degree"] == 2 and loaded["baseline"] == 0 and loaded["x_unit"] == "RIU"
+    assert loaded["points"][0]["x"] == 1.333
+    assert loaded["points"][0]["curves"] == [{"key": "vale", "name": "Vale", "mean": 1550.21,
+                                              "std": 0.02, "n": 24}]
+
+
+def test_project_without_calibration_gets_the_defaults():
+    assert _project().calibration["degree"] == 1
+
+
+def test_invalid_calibration_degree_is_rejected():
+    with pytest.raises(ValueError, match="Grau do polinômio"):
+        _project(calibration={"degree": 9})

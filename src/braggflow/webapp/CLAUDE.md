@@ -14,9 +14,9 @@ Full module table and developer notes: `docs/webapp.md` ("For developers").
 - **Load order is a layer cake.** `strings.js` → `i18n.js` → `core.js` are
   loaded before everything else and import nothing beyond the layer below,
   because every other module calls `$` and `t` while loading. The feature
-  modules (`series`, `spectra`, `viz`, `analysis`, `projects`, `tabs`) import
-  each other, so they only use each other's exports inside functions, never
-  at the top level.
+  modules (`series`, `spectra`, `calibration`, `viz`, `analysis`, `projects`,
+  `tabs`) import each other, so they only use each other's exports inside
+  functions, never at the top level.
 - **Shared state has one home.** Data that more than one module reads or
   reassigns lives in `state.js` (`shared`, `seriesState`, `spectraState`…),
   since an imported `let` is read-only for the importer.

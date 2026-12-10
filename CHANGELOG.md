@@ -22,6 +22,19 @@ itself did not change: the same input gives the same output as before.
 
 ### Added
 
+- A **Calibração** tab for the sensitivity of a sensor. "Enviar para
+  calibração" in the stretch panel of Séries temporais and in the range of the
+  Espectros evolution turns the measured stretch into a row, with the mean,
+  standard deviation and n of every channel or track; type the reference x
+  next to it (refractive index, temperature…). One row can be the baseline,
+  subtracted from every row so y is the change from it. A line, parabola or
+  cubic is fitted to the means by ordinary least squares
+  (`braggflow.calibration`, `/api/calibration/fit`), with the means ± SD and
+  the curve on a plot, the equation, R², adjusted R², the standard deviation
+  of the residuals and each coefficient with its standard error and unit (a
+  line's slope is the sensitivity). The rows, x values, baseline and fit
+  options are saved with the project (new `calibration` field).
+
 - Statistics of a range of the evolution between files: "Selecionar trecho"
   and a drag on the evolution plot give, for each track and in the quantity
   of the y axis, n, mean, standard deviation, min, max, the change across the

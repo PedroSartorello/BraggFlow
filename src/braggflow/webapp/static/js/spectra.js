@@ -15,6 +15,7 @@ import { PALETTE, plotFont, uploadFiles } from "./series.js";
 import { numeroOuTraco, tabela } from "./analysis.js";
 import { fileRow, markProjectDirty, renderEmptyFiles, renderFilePicker } from "./projects.js";
 import { scheduleFigure, vizSource } from "./viz.js";
+import { addCalibrationRow } from "./calibration.js";
 
 export async function openSpectraTab() {
   renderSpectraFiles();
@@ -874,6 +875,7 @@ const COLUNAS_TRECHO = (porTempo) => [
 
 function renderRangeStats() {
   const box = $("evo-selection-stats");
+  $("btn-evo-sel-calib").disabled = !rangeStats;
   if (!rangeStats) { box.innerHTML = ""; return; }
   const porTempo = rangeStats.x === "time";
   const grandeza = t(EVO_Y[rangeStats.y][0]).replace(/\s*\(.*\)$/, "");
@@ -1004,6 +1006,23 @@ $("btn-evo-sel-remove").addEventListener("click", () => {
   setText($("spectra-status"), "evo.selRemoved", { n: arquivos.length });
 });
 $("btn-evo-sel-clear").addEventListener("click", () => { clearRange(); setSelectingRange(false); });
+// O trecho medido vira uma linha da calibração: os números são os do
+// servidor (/api/spectra/evolution/stats), guardados como estavam ao enviar
+$("btn-evo-sel-calib").addEventListener("click", () => {
+  if (!rangeStats) return;
+  const porTempo = rangeStats.x === "time";
+  const grandeza = t(EVO_Y[rangeStats.y][0]).replace(/\s*\(.*\)$/, "");
+  const trecho = porTempo ? `${fmtNum(rangeStats.start, 2)}–${fmtNum(rangeStats.end, 2)} min`
+    : `#${fmtNum(rangeStats.start, 0)}–${fmtNum(rangeStats.end, 0)}`;
+  const n = addCalibrationRow({
+    source: "spectra", start: rangeStats.start, end: rangeStats.end, axis: porTempo ? "min" : "order",
+    quantity: rangeStats.y, unit: rangeStats.unit || "",
+    file: selectedFiles.length ? `${baseName(selectedFiles[0])} … ${baseName(selectedFiles[selectedFiles.length - 1])}` : "",
+    label: `${grandeza} · ${trecho} · ${t("evo.spectraCount", { n: selectedFiles.length })}`,
+    curves: rangeStats.tracks.map((c) => ({ key: c.key, name: c.name, mean: c.mean, std: c.std, n: c.n })),
+  });
+  setText($("spectra-status"), "calib.sent", { n });
+});
 onLanguageChange(() => { renderSelectionBar(); renderRangeStats(); });
 
 function renderEvolution() {

@@ -11,6 +11,7 @@ import pytest
 
 import braggflow.webapp
 from braggflow import i18n
+from braggflow.calibration import CALIBRATION_SPEC, CURVE_SPEC, POINT_SPEC
 from braggflow.i18n import FIELD_LABELS_EN, MESSAGES, tr, use_language
 from braggflow.processing.spectra import EVENT_SPEC, EVOLUTION_SPEC, SPECTRUM_SPEC
 from braggflow.visualization.figure import CHANNEL_SPEC, STYLE_SPEC
@@ -105,7 +106,8 @@ def test_server_messages_have_both_languages_and_the_same_fields():
 
 
 def test_every_option_label_has_an_english_name():
-    rotulos = {campo[3] for spec in (SPECTRUM_SPEC, EVOLUTION_SPEC, EVENT_SPEC, CHANNEL_SPEC, *STYLE_SPEC.values())
+    rotulos = {campo[3] for spec in (SPECTRUM_SPEC, EVOLUTION_SPEC, EVENT_SPEC, CHANNEL_SPEC, *STYLE_SPEC.values(),
+                             CALIBRATION_SPEC, POINT_SPEC, CURVE_SPEC)
                for campo in spec.values()}
     assert sorted(rotulos - set(FIELD_LABELS_EN)) == []
 

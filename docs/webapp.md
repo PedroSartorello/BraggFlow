@@ -396,6 +396,33 @@ to the previous (or first) interval, and the step at each marker. Recomputed
 when the markers, the processing or the "relative to the start" view change;
 CSV export.
 
+**Calibração** — the sensitivity of a sensor from stretches measured in the
+other tabs. In *Séries temporais*, select a stretch on the plot; in
+*Espectros*, use "Selecionar trecho" on the evolution; then click "Enviar
+para calibração". The stretch becomes a row of the table with the mean,
+standard deviation and number of samples of every channel or track, as the
+server measured them (a snapshot: reprocessing the file later does not change
+the row). Next to it, type the reference x (refractive index, temperature,
+concentration…; Enter goes to the next row). "Linha digitada" adds a row with
+a typed y instead of a stretch.
+
+"Canal ou trilha" chooses which curve of the rows is fitted. With "Subtrair a
+linha de base" on, the mean of the row marked as *Base* (the first by
+default) is subtracted from every row, so that row is 0 and y is the change
+from it (Δλ); off, the absolute means are fitted. The baseline only moves the
+intercept: the slope and R² are the same either way. A row without x, or
+without the chosen curve, stays in the table, greyed out, and is left out of
+the fit. Rows in different units of y are not mixed.
+
+In *2 · Ajuste*, choose a line, parabola or cubic and, optionally, the names
+of x and y and the unit of x. The plot shows each row's mean with ± one
+standard deviation and the fitted curve; below it come the equation, R²,
+adjusted R², the standard deviation of the residuals, the number of points and
+each coefficient with its standard error and unit (for a line, the slope is
+the sensitivity in y-unit per x-unit). The fit is ordinary least squares on
+the means (`braggflow.calibration`); the rows, x values, baseline, curve,
+degree and names are saved with the project.
+
 **Figura** — publication figures from processed CSVs, spectra or the
 evolution of a valley between spectra. With *Evolução entre espectros*, each
 track is a curve; "Grandeza no eixo Y" (λ, Δλ, intensity, depth, width) is
@@ -462,6 +489,7 @@ build step. `main.js` is the entry point; the modules are:
 | `series.js` | Séries temporais tab: processing options, sensors, setups, file list, plot, processing (one, batch, joined), concatenation |
 | `spectra.js` | Espectros tab: preparation (common or per file), plot, evolution of a valley (detection, λ ref, range statistics) |
 | `viz.js` | Figura tab: data sources, styles (changed options, card summaries, search), markers, figure, copy |
+| `calibration.js` | Calibração tab: the rows sent from Séries temporais and Espectros, typed x, baseline, the fit request, plot and coefficients |
 | `analysis.js` | interval statistics under the Séries temporais plot |
 | `projects.js` | project screen, adding/removing files, save, open, delete, autosave, undo/redo history, unsaved-changes dialog |
 | `tabs.js` | switching tabs |

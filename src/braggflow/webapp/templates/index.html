@@ -104,6 +104,7 @@
   <div id="tabs" role="tablist" aria-label="Área de trabalho" data-i18n-aria-label="tabs.label">
     <button type="button" class="tab active" data-tab="series" role="tab" id="tab-series" aria-selected="true" aria-controls="tab-series-main" data-i18n="tabs.series">Séries temporais</button>
     <button type="button" class="tab" data-tab="spectra" role="tab" id="tab-spectra" aria-selected="false" aria-controls="tab-spectra-main" tabindex="-1" data-i18n="tabs.spectra">Espectros</button>
+    <button type="button" class="tab" data-tab="calib" role="tab" id="tab-calib" aria-selected="false" aria-controls="tab-calib-main" tabindex="-1" data-i18n="tabs.calib">Calibração</button>
     <button type="button" class="tab" data-tab="viz" role="tab" id="tab-viz" aria-selected="false" aria-controls="tab-viz-main" tabindex="-1" data-i18n="tabs.viz">Figura</button>
   </div>
 
@@ -820,6 +821,34 @@
 
 
   </div><!-- /tab-viz-sidebar -->
+
+  <div id="tab-calib-sidebar" class="hidden">
+  <div class="section-label step-label" data-i18n="calib.dataStep"><span class="step-num">1</span> Dados</div>
+  <div class="card enabled">
+    <div class="card-body" style="grid-template-columns: 1fr;">
+      <span class="hint" data-i18n-html="calib.howTo">Em <strong>Séries temporais</strong>, selecione um trecho no gráfico; em
+        <strong>Espectros</strong>, use “Selecionar trecho” na evolução. Depois, “Enviar para calibração”: o trecho
+        vira uma linha da tabela, com a média, o desvio e n de cada canal ou trilha. Digite ao lado o valor de referência x.</span>
+    </div>
+  </div>
+
+  <div class="section-label step-label" data-i18n="calib.fitStep"><span class="step-num">2</span> Ajuste</div>
+  <div class="card enabled">
+    <div class="card-body">
+      <label class="field span2" data-i18n="calib.degree">Curva
+        <select id="calib-degree" data-calib="degree">
+          <option value="1" data-i18n="calib.degree1">reta (grau 1)</option>
+          <option value="2" data-i18n="calib.degree2">parábola (grau 2)</option>
+          <option value="3" data-i18n="calib.degree3">cúbica (grau 3)</option>
+        </select>
+      </label>
+      <label class="field" data-i18n="calib.xLabel">Nome de x <input type="text" data-calib="x_label" placeholder="n" autocomplete="off"></label>
+      <label class="field" data-i18n="calib.xUnit">Unidade de x <input type="text" data-calib="x_unit" placeholder="RIU" autocomplete="off"></label>
+      <label class="field span2" data-i18n="calib.yLabel">Nome de y <input type="text" data-calib="y_label" placeholder="Δλ" autocomplete="off"></label>
+      <span class="hint span2" data-i18n="calib.namesHint">Só rotulam o gráfico e os coeficientes. A unidade de y vem dos dados enviados.</span>
+    </div>
+  </div>
+  </div><!-- /tab-calib-sidebar -->
 </div>
 
 <div id="main">
@@ -859,6 +888,7 @@
       <div class="selection-head">
         <strong id="selection-range"></strong>
         <span class="hint" id="selection-note"></span>
+        <button type="button" id="btn-selection-calib" class="status-link" title="Este trecho vira uma linha da aba Calibração, com a média, o desvio e n de cada canal" data-i18n="calib.send" data-i18n-title="calib.sendSeriesTitle">Enviar para calibração</button>
         <button type="button" id="btn-selection-copy" class="status-link" title="Copia a tabela para colar numa planilha" data-i18n="common.copy" data-i18n-title="selection.copyTitle">Copiar</button>
         <button type="button" id="btn-selection-clear" class="status-link" title="Tira a seleção (Esc)" aria-label="Limpar seleção" data-i18n-title="selection.clearTitle" data-i18n-aria-label="selection.clear">×</button>
       </div>
@@ -1136,6 +1166,7 @@
           <span id="evo-selection-text"></span>
           <button type="button" id="btn-evo-sel-exclude" class="btn-secondary btn-sm" data-i18n="evo.selExclude">Tirar da evolução</button>
           <button type="button" id="btn-evo-sel-remove" class="btn-secondary btn-sm" data-i18n="evo.selRemove">Remover do projeto</button>
+          <button type="button" id="btn-evo-sel-calib" class="btn-secondary btn-sm" title="Este trecho vira uma linha da aba Calibração, com a média, o desvio e n de cada trilha" data-i18n="calib.send" data-i18n-title="calib.sendSpectraTitle" disabled>Enviar para calibração</button>
           <button type="button" id="btn-evo-sel-clear" class="btn-link" data-i18n="evo.selClear">Limpar</button>
           <div id="evo-selection-stats" class="evo-selection-stats" aria-live="polite"></div>
         </div>
@@ -1198,6 +1229,40 @@
       <img id="viz-img" class="hidden zoom-fit" alt="Figura gerada" data-i18n-alt="viz.imageAlt">
     </div>
 
+  </div>
+
+  <div id="tab-calib-main" class="hidden">
+    <div id="status-calib" class="status-bar">
+      <span id="calib-status" data-i18n="calib.statusStart">Envie trechos das abas Séries temporais ou Espectros.</span>
+    </div>
+    <div class="card enabled" id="calib-points-card">
+      <div class="calib-toolbar">
+        <label class="field" data-i18n="calib.curve">Canal ou trilha <select id="calib-curve" disabled></select></label>
+        <label class="check-row" title="Subtrai de todas as linhas a média da linha marcada em “Base”: ela vira 0 e y passa a ser a variação desde ela. A inclinação e o R² não mudam." data-i18n="calib.baselineOn" data-i18n-title="calib.baselineOnTitle"><input type="checkbox" id="calib-baseline-on" checked> Subtrair a linha de base</label>
+        <button type="button" id="btn-calib-add" class="btn-dashed btn-sm" title="Uma linha com y digitado, sem trecho" data-i18n="calib.addRow" data-i18n-title="calib.addRowTitle"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Linha digitada</button>
+      </div>
+      <div id="calib-empty" class="hint" data-i18n="calib.empty">Nenhuma linha ainda: envie um trecho de Séries temporais ou Espectros.</div>
+      <div class="table-wrap">
+        <table class="data-table hidden" id="calib-table">
+          <thead><tr>
+            <th class="calib-base-col" data-i18n="calib.col.base">Base</th>
+            <th id="calib-th-x" data-i18n="calib.col.x">x de referência</th>
+            <th data-i18n="calib.col.source">Trecho</th>
+            <th id="calib-th-mean">Média</th>
+            <th data-i18n="calib.col.std">DP</th>
+            <th>n</th>
+            <th id="calib-th-y">y no ajuste</th>
+            <th data-i18n="calib.col.residual">Resíduo</th>
+            <th><span class="visually-hidden" data-i18n="calib.remove">Remover</span></th>
+          </tr></thead>
+          <tbody id="calib-rows"></tbody>
+        </table>
+      </div>
+    </div>
+    <div id="calib-plot" class="hidden"></div>
+    <div class="card enabled hidden" id="calib-result-card">
+      <div id="calib-result" aria-live="polite"></div>
+    </div>
   </div>
 </div>
 </div><!-- /content -->

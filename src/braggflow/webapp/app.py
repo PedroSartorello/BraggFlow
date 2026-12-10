@@ -38,6 +38,7 @@ import matplotlib
 matplotlib.use("Agg")  # backend sem janela — obrigatório em servidor
 
 from braggflow.analysis import analyse_curve, selection_statistics
+from braggflow.calibration import calibration_data, fit_curve, fit_polynomial, resolve_calibration_options
 from braggflow.i18n import DEFAULT_LANGUAGE, LANGUAGES, num, reset_language, set_language, tr, use_language
 from braggflow.io.processed import (
     channel_quantities,
@@ -123,7 +124,7 @@ MAX_UPLOAD_DEPTH = 3
 
 # Mude junto com o literal API_BUILD em static/js/core.js sempre que as
 # rotas mudarem: é assim que a página percebe um servidor ainda sem reiniciar.
-API_BUILD = "2026-12-10"
+API_BUILD = "2026-12-10c"
 
 bp = Blueprint("braggflow", __name__)
 
@@ -1005,6 +1006,63 @@ def api_spectrum_evolution_stats():
         "unit": "nm" if grandeza in _EVOLUTION_NM else resultado.get("unit", ""),
         "tracks": trilhas,
     })
+
+
+CALIBRATION_CURVE_POINTS = 200     # samples of the fitted curve for the plot
+
+
+@bp.route("/api/calibration/fit", methods=["POST"])
+def api_calibration_fit():
+    """
+    The Calibration tab: takes the chosen curve from every row, subtracts the
+    baseline row and fits the polynomial to the means (``braggflow.calibration``).
+
+    Body: the tab's options (``points``, ``curve``, ``baseline``, ``degree``…).
+    The answer always carries ``rows``, every row as used, so the page shows
+    what went into the fit; ``fit`` is null and ``message`` says why when
+    there is nothing to fit (too few rows, a baseline without value, rows in
+    different units). Invalid options are a 400.
+    """
+    corpo = request.get_json(silent=True) or {}
+    try:
+        opts = resolve_calibration_options(corpo)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+    pontos = opts["points"]
+    ajuste, linha, mensagem, dados = None, None, "", None
+    try:
+        dados = calibration_data(pontos, opts["curve"], opts["baseline"])
+        if pontos:
+            ajuste = fit_polynomial(dados["x"], dados["y"], opts["degree"])
+    except ValueError as e:
+        mensagem = str(e)
+
+    vazio = np.full(len(pontos), np.nan)
+    if ajuste is not None:
+        xc = np.linspace(ajuste["x_min"], ajuste["x_max"], CALIBRATION_CURVE_POINTS)
+        linha = {"x": _to_jsonable(xc), "y": _to_jsonable(fit_curve(ajuste, xc))}
+        ajustado, residuo = ajuste.pop("fitted"), ajuste.pop("residuals")
+    else:
+        ajustado = residuo = vazio
+    if dados is None:              # rows that could not be put together: show them empty
+        dados = {"x": vazio, "y": vazio, "y_raw": vazio, "std": vazio, "n": [None] * len(pontos),
+                 "reasons": [None] * len(pontos), "curve": opts["curve"], "curves": [],
+                 "unit": "", "baseline_value": None}
+
+    usado = np.isfinite(dados["x"]) & np.isfinite(dados["y"])
+    linhas = [
+        {"used": bool(u), "reason": motivo, "x": xv, "y": yv, "y_raw": bv, "std": sv, "n": nv,
+         "fitted": fv, "residual": rv}
+        for u, motivo, xv, yv, bv, sv, nv, fv, rv in zip(
+            usado, dados["reasons"], _to_jsonable(dados["x"]), _to_jsonable(dados["y"]),
+            _to_jsonable(dados["y_raw"]), _to_jsonable(dados["std"]), dados["n"],
+            _to_jsonable(ajustado), _to_jsonable(residuo))
+    ]
+    return jsonify({"rows": linhas, "curve": dados["curve"], "curves": dados["curves"],
+                    "unit": dados["unit"], "baseline": opts["baseline"],
+                    "baseline_value": dados["baseline_value"],
+                    "fit": ajuste, "fit_curve": linha, "message": mensagem})
 
 
 @bp.route("/api/concat/preview", methods=["POST"])
