@@ -174,6 +174,22 @@ def test_the_project_screen_does_not_wait_for_the_file_list_nor_come_back(app, s
     assert arquivos_do_projeto(app) == ["ensaio_a.asc"]
 
 
+def test_a_tab_picked_while_the_file_list_loads_stays_picked(app, server):
+    """
+    Creating a project waits for the file list; a tab clicked in that wait
+    is not undone when the list arrives.
+    """
+    server.atrasos["/api/files"] = 3.0
+    app.reload()
+    novo_projeto(app, "Aba escolhida")
+    app.click('#tabs .tab[data-tab="spectra"]')
+    expect(app.locator("#project-name")).to_have_value("Aba escolhida", timeout=10000)
+    app.wait_for_timeout(500)                     # the list has arrived: nothing switches back
+    expect(app.locator('#tabs .tab[data-tab="spectra"]')).to_have_class(re.compile(r"\bactive\b"))
+    expect(app.locator("#tab-spectra-main")).to_be_visible()
+    expect(app.locator("#tab-series-main")).to_be_hidden()
+
+
 def test_switching_projects_does_not_mix_their_files(app):
     novo_projeto(app, "Projeto A")
     adicionar_serie(app, "ensaio_a.asc")

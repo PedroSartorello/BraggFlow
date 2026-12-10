@@ -315,6 +315,9 @@ itself did not change: the same input gives the same output as before.
 
 ### Fixed
 
+- Creating a project no longer sends the page back to "Séries temporais"
+  when the file list finishes loading: a tab picked during that wait (for
+  example Espectros) now stays picked.
 - Code review of `main`:
   - A sensor name with a comma (or quotes) split the processed CSV header
     into one column too many, so the Figura tab showed each channel under

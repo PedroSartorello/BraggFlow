@@ -227,12 +227,14 @@ async function startNewProject() {
     return;
   }
   closeProjectGate();
+  // Switch before the wait (the file list can take seconds): a tab the user
+  // picks meanwhile must not be undone when the list arrives.
+  switchTab("series");
   await waitForStartup();
   clearProjectState();
   newProject();
   $("project-name").value = name;
   resetHistory();
-  switchTab("series");
   setText($("status-text"), "project.startNamed", { name });
 }
 
