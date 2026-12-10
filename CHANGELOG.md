@@ -22,15 +22,18 @@ itself did not change: the same input gives the same output as before.
 
 ### Added
 
-- A **Calibração** tab: paste two columns, x (the reference: refractive
-  index, temperature…) and y (the sensor's response), straight from a
-  spreadsheet or as text, with decimal comma or point. It fits a line,
-  parabola or cubic by ordinary least squares (`braggflow.calibration`,
-  `/api/calibration/fit`) and shows the points and curve, the equation, R²,
-  adjusted R², the standard deviation of the residuals, each coefficient
-  with its standard error and unit (a line's slope is the sensitivity), and
-  every pasted line with whether it was used. The pasted text, the degree
-  and the axis names are saved with the project (new `calibration` field).
+- A **Calibração** tab for the sensitivity of a sensor. "Enviar para
+  calibração" in the stretch panel of Séries temporais and in the range of the
+  Espectros evolution turns the measured stretch into a row, with the mean,
+  standard deviation and n of every channel or track; type the reference x
+  next to it (refractive index, temperature…). One row can be the baseline,
+  subtracted from every row so y is the change from it. A line, parabola or
+  cubic is fitted to the means by ordinary least squares
+  (`braggflow.calibration`, `/api/calibration/fit`), with the means ± SD and
+  the curve on a plot, the equation, R², adjusted R², the standard deviation
+  of the residuals and each coefficient with its standard error and unit (a
+  line's slope is the sensitivity). The rows, x values, baseline and fit
+  options are saved with the project (new `calibration` field).
 
 - Statistics of a range of the evolution between files: "Selecionar trecho"
   and a drag on the evolution plot give, for each track and in the quantity

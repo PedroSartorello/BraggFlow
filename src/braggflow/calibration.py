@@ -1,25 +1,27 @@
 """
-Sensor calibration: a curve fitted to (x, y) pairs the user pastes in.
+Sensor calibration: a curve fitted to rows of (reference x, measured y).
 
-x is the reference value (refractive index, temperature, concentration…) and
-y the sensor's response (λ, Δλ…). The Calibration tab of the web app pastes
-the pairs as text, so :func:`parse_pasted_table` reads what spreadsheets put
-on the clipboard, and :func:`fit_polynomial` fits
+x is the reference value typed by the user (refractive index, temperature,
+concentration…). y comes from a stretch the user selected in the Séries
+temporais or Espectros tab and sent here: the server already measured that
+stretch (``analysis.selection_statistics``), and the row keeps, for every
+channel or track, the mean, standard deviation and number of samples.
+:func:`calibration_data` takes the chosen curve from every row, subtracts
+the baseline row when one is marked, and :func:`fit_polynomial` fits
 
     y = a₀ + a₁·x + … + a_d·x^d
 
-by ordinary least squares, with the standard error of each coefficient and
-the coefficient of determination R². For a line (d = 1), a₁ is the
-sensitivity in units of y per unit of x.
+to the means by ordinary least squares, with the standard error of each
+coefficient and the coefficient of determination R². For a line (d = 1),
+a₁ is the sensitivity in units of y per unit of x.
 
-Ordinary least squares treats x as exact and gives every point the same
+Ordinary least squares treats x as exact and gives every row the same
 weight (see Cox, Forbes & Harris, *The classification and solution of
 regression problems for calibration*, NPL Report CMSC 24/03, 2004, for the
 cases where that does not hold).
 """
 
 import math
-import re
 from typing import List, Optional, Sequence
 
 import numpy as np
@@ -28,91 +30,127 @@ from .i18n import tr
 from .options import resolve_section
 
 MAX_DEGREE = 3
+POINT_SOURCES = ("series", "spectra", "manual")
 
-# What the Calibration tab keeps in the project: the pasted text as it is,
-# the degree of the polynomial and the names and units of the two axes
+# What the Calibration tab keeps in the project, besides its rows
 CALIBRATION_SPEC = {
-    "text": ("str", "", None, "Dados"),
     "degree": ("int", 1, (1, MAX_DEGREE), "Grau do polinômio"),
+    "curve": ("str", "", None, "Curva"),
+    "baseline": ("int?", None, (0, None), "Linha de base"),
     "x_label": ("str", "", None, "Nome de x"),
     "x_unit": ("str", "", None, "Unidade de x"),
     "y_label": ("str", "", None, "Nome de y"),
-    "y_unit": ("str", "", None, "Unidade de y"),
+}
+
+# One row: the typed reference and the measured stretch it came from
+POINT_SPEC = {
+    "x": ("float?", None, None, "Valor de referência"),
+    "source": ("choice", "manual", POINT_SOURCES, "Origem"),
+    "label": ("str", "", None, "Descrição"),
+    "file": ("str", "", None, "Arquivo"),
+    "start": ("float?", None, None, "Início do trecho"),
+    "end": ("float?", None, None, "Fim do trecho"),
+    "axis": ("str", "", None, "Eixo do trecho"),
+    "quantity": ("str", "", None, "Grandeza"),
+    "unit": ("str", "", None, "Unidade"),
+    "relative": ("bool", False, None, "Relativo ao início"),
+    "manual_y": ("float?", None, None, "Valor de y"),
+}
+
+CURVE_SPEC = {
+    "key": ("str", "", None, "Curva"),
+    "name": ("str", "", None, "Nome da curva"),
+    "mean": ("float?", None, None, "Média"),
+    "std": ("float?", None, (0.0, None), "Desvio padrão"),
+    "n": ("int?", None, (0, None), "Amostras"),
 }
 
 
 def resolve_calibration_options(user: Optional[dict] = None) -> dict:
-    """Validates the Calibration tab options and fills in the defaults."""
-    return resolve_section(CALIBRATION_SPEC, user)
-
-
-# ── Pasted data ──────────────────────────────────────────────────────────────
-
-_NUMBER = re.compile(r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?")
-_COMMA_DECIMAL = re.compile(r"[-+]?\d*,\d+(?:[eE][-+]?\d+)?")
-
-
-def _number(field: str, decimal: str) -> float:
     """
-    A cell as a number, or NaN. With a decimal comma, a dot in the cell makes
-    it unreadable (``1.550,2`` may be 1550.2 or a typo), and the other way
-    round: thousands separators are never guessed.
+    Validates the Calibration tab options and fills in the defaults. Rows
+    keep only known fields; a baseline past the last row is dropped.
     """
-    texto = field.strip()
-    other = "." if decimal == "," else ","
-    if other in texto:
-        return math.nan
-    texto = texto.replace(",", ".")
-    return float(texto) if _NUMBER.fullmatch(texto) else math.nan
+    user = user or {}
+    opts = resolve_section(CALIBRATION_SPEC, user)
+    pontos = user.get("points") or []
+    if not isinstance(pontos, list):
+        raise ValueError(tr("calib.invalidRows"))
+    opts["points"] = []
+    for i, ponto in enumerate(pontos):
+        prefixo = tr("calib.rowPrefix", n=i + 1)
+        limpo = resolve_section(POINT_SPEC, ponto, prefix=prefixo)
+        curvas = ponto.get("curves") or []
+        if not isinstance(curvas, list):
+            raise ValueError(tr("calib.invalidRows"))
+        limpo["curves"] = [resolve_section(CURVE_SPEC, c, prefix=prefixo) for c in curvas]
+        opts["points"].append(limpo)
+    if opts["baseline"] is not None and opts["baseline"] >= len(opts["points"]):
+        opts["baseline"] = None
+    return opts
 
 
-def parse_pasted_table(text: str) -> dict:
+def calibration_data(points: Sequence[dict], curve: str = "", baseline: Optional[int] = None) -> dict:
     """
-    Reads (x, y) pairs from pasted text: the first column is x, the second y.
+    The values to fit, one per row: x is the typed reference and y the mean
+    of the chosen ``curve`` (a channel or track ``key``) in that row, or the
+    value typed by hand in a ``manual`` row. Without a ``curve``, the first
+    one found is used.
 
-    * Columns are split by tabs (spreadsheets), else by semicolons, else by
-      spaces; a text with none of those and commas between numbers is read
-      as comma-separated values with a decimal point.
-    * The decimal mark is the comma when any cell is a number written with a
-      comma (as Portuguese spreadsheets copy them), else the point.
-    * A first line without numbers is the header (``header``: its cells).
-    * Blank lines are skipped. A line whose x or y is not a number stays,
-      with NaN, so the page can show which lines were left out.
+    With ``baseline`` (a row index), that row's y is subtracted from every
+    row, so the baseline row becomes 0 and y is the change from it (Δλ).
+    This shifts the curve without changing its shape: the sensitivity (the
+    slope) and R² are the same with or without it. The standard deviation
+    of each row is its own; the baseline's is not added to it.
 
-    Returns ``rows`` (``line`` counted from 1, ``text``, ``x``, ``y``),
-    ``header``, ``decimal`` and ``columns`` (the most cells in a data line).
+    A row without x or without the curve stays, as NaN, with its reason in
+    ``reasons`` (``"no_x"``, ``"no_curve"``). Rows in different units are an
+    error, as is a baseline row without the curve.
     """
-    linhas = [(i + 1, linha.rstrip("\r\n")) for i, linha in enumerate(str(text or "").splitlines())
-              if linha.strip()]
-    if not linhas:
-        return {"rows": [], "header": None, "decimal": ".", "columns": 0}
+    curvas, vistas = [], set()
+    for ponto in points:
+        for c in ponto.get("curves") or []:
+            if c["key"] not in vistas:
+                vistas.add(c["key"])
+                curvas.append({"key": c["key"], "name": c.get("name") or c["key"]})
+    if not curve or curve not in vistas:
+        curve = curvas[0]["key"] if curvas else ""
 
-    if any("\t" in linha for _, linha in linhas):
-        sep = "\t"
-    elif any(";" in linha for _, linha in linhas):
-        sep = ";"
-    elif all(len(linha.split()) == 1 for _, linha in linhas) and any("," in linha for _, linha in linhas):
-        sep = ","
-    else:
-        sep = None                      # runs of spaces
-    celulas = [(n, linha, [c.strip() for c in linha.split(sep)]) for n, linha in linhas]
+    x, y, std, n, unidades, motivos = [], [], [], [], [], []
+    for ponto in points:
+        if ponto.get("source") == "manual":
+            valor = {"mean": ponto.get("manual_y"), "std": None, "n": None}
+        else:
+            valor = next((c for c in ponto.get("curves") or [] if c["key"] == curve), None)
+            if valor is not None and ponto.get("unit"):
+                unidades.append(ponto["unit"])
+        media = None if valor is None else valor.get("mean")
+        x.append(np.nan if ponto.get("x") is None else float(ponto["x"]))
+        y.append(np.nan if media is None else float(media))
+        std.append(np.nan if valor is None or valor.get("std") is None else float(valor["std"]))
+        n.append(None if valor is None else valor.get("n"))
+        motivos.append("no_x" if ponto.get("x") is None else "no_curve" if media is None else None)
 
-    decimal = "," if sep != "," and any(
-        _COMMA_DECIMAL.fullmatch(c) for _, _, cs in celulas for c in cs) else "."
-
-    header = None
-    primeira = celulas[0][2]
-    if all(math.isnan(_number(c, decimal)) for c in primeira):
-        header = primeira
-        celulas = celulas[1:]
-
-    rows = []
-    for n, linha, cs in celulas:
-        x = _number(cs[0], decimal) if len(cs) > 0 else math.nan
-        y = _number(cs[1], decimal) if len(cs) > 1 else math.nan
-        rows.append({"line": n, "text": linha, "x": x, "y": y})
-    return {"rows": rows, "header": header, "decimal": decimal,
-            "columns": max((len(cs) for _, _, cs in celulas), default=0)}
+    if len(set(unidades)) > 1:
+        raise ValueError(tr("calib.mixedUnits", units=", ".join(sorted(set(unidades)))))
+    y_bruto = np.array(y, dtype=float)
+    base = None
+    if baseline is not None:
+        base = y_bruto[baseline]
+        if not np.isfinite(base):
+            raise ValueError(tr("calib.baselineEmpty", n=baseline + 1))
+    return {
+        "x": np.array(x, dtype=float),
+        "y": y_bruto - base if base is not None else y_bruto.copy(),
+        "y_raw": y_bruto,
+        "std": np.array(std, dtype=float),
+        "n": n,
+        "reasons": motivos,
+        "curve": curve,
+        "curves": curvas,
+        "unit": unidades[0] if unidades else "",
+        "baseline_value": float(base) if base is not None else None,
+    }
 
 
 # ── Fit ──────────────────────────────────────────────────────────────────────

@@ -841,16 +841,21 @@ header { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr
   flex: 0 0 auto; height: 46vh; min-height: 300px; background: var(--surface);
   border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-sm); overflow: hidden;
 }
-#calib-text {
-  width: 100%; min-height: 220px; resize: vertical; padding: 6px 8px;
-  font: 12.5px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; tab-size: 12;
-  border: 1px solid var(--field-border); border-radius: 7px; background: #fff; color: var(--text);
-}
-#calib-result-card { flex: 0 0 auto; }
+#calib-result-card, #calib-points-card { flex: 0 0 auto; }
+.calib-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 18px; margin-bottom: 10px; }
+.calib-toolbar .field { min-width: 200px; }
+#calib-table td { vertical-align: middle; }
+#calib-table input[type=text] { width: 84px; height: 26px; text-align: right; font-variant-numeric: tabular-nums; }
+#calib-table td.calib-source { white-space: normal; min-width: 110px; font-size: 11.5px; }
+#calib-table th, #calib-table td { padding-left: 6px; padding-right: 6px; }
+#calib-table.no-baseline .calib-base-col, #calib-table.no-baseline td:first-child { display: none; }
+#calib-table .calib-remove { font-size: 16px; line-height: 1; padding: 0 4px; }
+#calib-table th:nth-child(2), #calib-table td:nth-child(2) { text-align: right; }
 .calib-equation { font-size: 15px; font-weight: 600; color: var(--text); margin-bottom: 10px; overflow-wrap: anywhere; }
 .calib-measures { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-bottom: 10px; }
 .calib-measure { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); }
 .calib-measure strong { font-size: 16px; color: var(--text); font-variant-numeric: tabular-nums; }
 #calib-table td, #calib-coefficients td { font-variant-numeric: tabular-nums; }
-.calib-unused td { color: var(--danger); }
+.calib-unused td { color: var(--muted); }
 #calib-coefficients th:nth-child(2), #calib-coefficients td:nth-child(2) { text-align: right; }
+#calib-table th:nth-child(3), #calib-table td:nth-child(3) { text-align: left; }

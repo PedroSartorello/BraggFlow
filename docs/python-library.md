@@ -190,24 +190,34 @@ result["steps"][0]["step"]           # degrau na primeira marcação
 
 ### Calibration
 
-The Calibração tab of the web app fits a polynomial to (x, y) pairs:
-x the reference value, y the sensor's response. The same functions read
-pasted text and fit from Python:
+The Calibração tab of the web app fits a polynomial to rows of (reference x,
+measured y): each row is a stretch measured in another tab, with the mean,
+standard deviation and n of every channel or track. The same functions work
+from Python:
 
 ```python
-from braggflow.calibration import fit_polynomial, parse_pasted_table
+from braggflow.calibration import calibration_data, fit_polynomial
 
-table = parse_pasted_table("n\tλ\n1,333\t1550,2\n1,350\t1561,8\n1,370\t1576,8")
-x = [r["x"] for r in table["rows"]]
-y = [r["y"] for r in table["rows"]]
-fit = fit_polynomial(x, y, degree=1)
-fit["coefficients"][1]       # {"power": 1, "value": slope, "stderr": its standard error}
+rows = [  # e.g. from analysis.selection_statistics on three stretches
+    {"x": 1.333, "source": "series", "unit": "nm",
+     "curves": [{"key": "CH1", "mean": 1550.0, "std": 0.01, "n": 200}]},
+    {"x": 1.343, "source": "series", "unit": "nm",
+     "curves": [{"key": "CH1", "mean": 1552.0, "std": 0.01, "n": 200}]},
+    {"x": 1.353, "source": "series", "unit": "nm",
+     "curves": [{"key": "CH1", "mean": 1555.0, "std": 0.01, "n": 200}]},
+]
+data = calibration_data(rows, curve="CH1", baseline=0)   # y = Δλ from row 0
+fit = fit_polynomial(data["x"], data["y"], degree=1)
+fit["coefficients"][1]       # {"power": 1, "value": 250.0 nm/RIU, "stderr": ...}
 fit["r2"], fit["r2_adjusted"], fit["residual_std"]
 ```
 
-The fit is ordinary least squares, solved in a centred and scaled x so that
-data far from zero (n ≈ 1.33, λ ≈ 1550 nm) keep their precision. Points with
-a missing x or y are left out and counted in `n_missing`.
+`baseline=None` fits the absolute means; a baseline only shifts the intercept.
+A row without x or without the curve stays as NaN with its reason in
+`data["reasons"]`. The fit is ordinary least squares, solved in a centred and
+scaled x so that data far from zero (n ≈ 1.33, λ ≈ 1550 nm) keep their
+precision. Points with a missing x or y are left out and counted in
+`n_missing`.
 
 ### Projects
 
@@ -314,7 +324,7 @@ BraggFlow/
     processing/            # Cleaning, time base, filters, normalization, compensation, spectra
     visualization/         # Quick plots and styleable publication figures
     analysis.py            # Interval statistics driven by the markers
-    calibration.py         # Pasted (x, y) data and the polynomial fit of the Calibração tab
+    calibration.py         # Calibração rows, baseline and the polynomial fit
     sensors.py             # Sensor setups
     projects.py            # Saved projects (files + steps + markers + style)
     options.py             # Validation of options coming from the UI

@@ -204,13 +204,16 @@ def test_sensor_without_band_values_does_not_break_the_project():
 
 
 def test_calibration_tab_is_kept_with_the_project(tmp_path):
-    texto = "n\tλ\n1,333\t1550,2\n1,350\t1551,4"
+    linha = {"x": "1,333", "source": "spectra", "label": "vale · 10–18 min", "unit": "nm",
+             "start": 10, "end": 18, "axis": "min", "quantity": "wavelength",
+             "curves": [{"key": "vale", "name": "Vale", "mean": 1550.21, "std": 0.02, "n": 24}]}
     path = tmp_path / "ensaio.json"
-    _project(calibration={"text": texto, "degree": "2", "x_unit": "RIU"}).save(path)
-    loaded = Project.load(path)
-    assert loaded.calibration["text"] == texto, "o texto colado volta como estava"
-    assert loaded.calibration["degree"] == 2
-    assert loaded.calibration["x_unit"] == "RIU" and loaded.calibration["y_unit"] == ""
+    _project(calibration={"points": [linha], "baseline": 0, "degree": "2", "x_unit": "RIU"}).save(path)
+    loaded = Project.load(path).calibration
+    assert loaded["degree"] == 2 and loaded["baseline"] == 0 and loaded["x_unit"] == "RIU"
+    assert loaded["points"][0]["x"] == 1.333
+    assert loaded["points"][0]["curves"] == [{"key": "vale", "name": "Vale", "mean": 1550.21,
+                                              "std": 0.02, "n": 24}]
 
 
 def test_project_without_calibration_gets_the_defaults():

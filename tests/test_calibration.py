@@ -1,5 +1,5 @@
 """
-Calibration tab: reading pasted (x, y) data and fitting a polynomial.
+Calibration tab: rows of (reference x, measured set y) and the polynomial fit.
 
 Every expected value below comes from a hand calculation or from data built
 on an exact polynomial, never from the code's own output.
@@ -11,81 +11,11 @@ import numpy as np
 import pytest
 
 from braggflow.calibration import (
+    calibration_data,
     fit_curve,
     fit_polynomial,
-    parse_pasted_table,
     resolve_calibration_options,
 )
-
-
-# ── Pasted data ──────────────────────────────────────────────────────────────
-
-def _xy(table):
-    return [(r["x"], r["y"]) for r in table["rows"]]
-
-
-def test_spreadsheet_paste_with_decimal_comma():
-    # What a Portuguese spreadsheet puts on the clipboard: tabs and decimal commas
-    table = parse_pasted_table("1,333\t1550,2\n1,350\t1551,4\n")
-    assert table["decimal"] == ","
-    assert table["header"] is None
-    assert _xy(table) == [(1.333, 1550.2), (1.35, 1551.4)]
-    assert [r["line"] for r in table["rows"]] == [1, 2]
-
-
-def test_header_line_gives_the_column_names():
-    table = parse_pasted_table("n [RIU];λ [nm]\n1,333;1550,2\n1,340;1550,9")
-    assert table["header"] == ["n [RIU]", "λ [nm]"]
-    assert _xy(table) == [(1.333, 1550.2), (1.34, 1550.9)]
-    assert [r["line"] for r in table["rows"]] == [2, 3]
-
-
-def test_space_separated_with_decimal_point():
-    table = parse_pasted_table("1.333   1550.2\n  1.35 1551.4  \n\n")
-    assert table["decimal"] == "."
-    assert _xy(table) == [(1.333, 1550.2), (1.35, 1551.4)]
-
-
-def test_comma_separated_values_with_decimal_point():
-    table = parse_pasted_table("1.333,1550.2\n1.35,1551.4")
-    assert table["decimal"] == "."
-    assert _xy(table) == [(1.333, 1550.2), (1.35, 1551.4)]
-
-
-def test_scientific_notation():
-    table = parse_pasted_table("1e-3\t2,5E+2")
-    assert _xy(table) == [(0.001, 250.0)]
-
-
-def test_unreadable_cells_stay_as_missing_rows():
-    # A row that is not a number is kept (NaN) so the page can show it
-    table = parse_pasted_table("1,333\t1550,2\n1,340\tabc\n1,350\t1551,4")
-    assert len(table["rows"]) == 3
-    assert math.isnan(table["rows"][1]["y"])
-    assert table["rows"][1]["x"] == 1.34
-    assert table["rows"][1]["text"] == "1,340\tabc"
-
-
-def test_thousands_separators_are_not_guessed():
-    # "1.550,2" could be 1550.2 or a typo: it is left out, not guessed
-    table = parse_pasted_table("1,333\t1.550,2")
-    assert math.isnan(table["rows"][0]["y"])
-
-
-def test_single_column_rows_have_no_y():
-    table = parse_pasted_table("1,333\t1550,2\n1,340")
-    assert math.isnan(table["rows"][1]["y"])
-
-
-def test_extra_columns_are_counted_and_ignored():
-    table = parse_pasted_table("1\t2\t99\n2\t4\t98")
-    assert table["columns"] == 3
-    assert _xy(table) == [(1.0, 2.0), (2.0, 4.0)]
-
-
-def test_empty_paste():
-    table = parse_pasted_table("  \n\n")
-    assert table["rows"] == [] and table["header"] is None
 
 
 # ── Fit ──────────────────────────────────────────────────────────────────────
@@ -189,11 +119,110 @@ def test_degree_out_of_range():
         fit_polynomial([0, 1, 2, 3, 4], [0, 1, 2, 3, 4], degree=0)
 
 
+# ── Rows: a reference x and a set of y sent from a tab ───────────────────────
+
+def _row(x, means, unit="nm", source="spectra", **extra):
+    """A row as the page sends it: one entry per curve (track or channel)."""
+    return {"x": x, "source": source, "unit": unit, "start": 0, "end": 1,
+            "curves": [{"key": k, "name": k, "mean": m, "std": 0.01, "n": 20}
+                       for k, m in means.items()], **extra}
+
+
+def _lmr_rows():
+    # x by hand: x̄ = 1.343, Sxx = 2·0.01² = 2e-4
+    return [_row(1.333, {"vale": 1550.0, "pico": 1600.0}),
+            _row(1.343, {"vale": 1552.0, "pico": 1601.0}),
+            _row(1.353, {"vale": 1555.0, "pico": 1603.0})]
+
+
+def test_the_baseline_row_is_subtracted_from_every_row():
+    data = calibration_data(_lmr_rows(), curve="vale", baseline=0)
+    np.testing.assert_array_equal(data["x"], [1.333, 1.343, 1.353])
+    np.testing.assert_allclose(data["y"], [0.0, 2.0, 5.0], rtol=0, atol=1e-12)
+    np.testing.assert_array_equal(data["y_raw"], [1550.0, 1552.0, 1555.0])
+    assert data["baseline_value"] == 1550.0
+    assert data["unit"] == "nm" and data["curve"] == "vale"
+
+
+def test_baseline_moves_the_intercept_not_the_sensitivity():
+    # y = 0, 2, 5 by hand: ȳ = 7/3, Sxy = 0.01·(7/3) + 0.01·(5 − 7/3) = 0.05,
+    # slope = Sxy/Sxx = 250 nm/RIU; the absolute fit only adds 1550 to a₀
+    rel = fit_polynomial(**_xy(calibration_data(_lmr_rows(), curve="vale", baseline=0)))
+    absolute = fit_polynomial(**_xy(calibration_data(_lmr_rows(), curve="vale", baseline=None)))
+    np.testing.assert_allclose(rel["coefficients"][1]["value"], 250.0, rtol=1e-12)
+    np.testing.assert_allclose(absolute["coefficients"][1]["value"], 250.0, rtol=1e-12)
+    np.testing.assert_allclose(absolute["coefficients"][0]["value"] - rel["coefficients"][0]["value"],
+                               1550.0, rtol=1e-12)
+    np.testing.assert_allclose(rel["r2"], absolute["r2"], rtol=1e-12)
+
+
+def _xy(data):
+    return {"x": data["x"], "y": data["y"], "degree": 1}
+
+
+def test_another_baseline_row_and_another_curve():
+    data = calibration_data(_lmr_rows(), curve="pico", baseline=2)
+    np.testing.assert_allclose(data["y"], [-3.0, -2.0, 0.0], rtol=0, atol=1e-12)
+
+
+def test_rows_without_x_or_without_the_curve_are_left_out_with_a_reason():
+    rows = _lmr_rows() + [_row(None, {"vale": 1560.0}), _row(1.363, {"pico": 1604.0})]
+    data = calibration_data(rows, curve="vale", baseline=0)
+    assert np.isnan(data["y"][3]) or np.isnan(data["x"][3])
+    assert np.isnan(data["y"][4])
+    assert data["reasons"] == [None, None, None, "no_x", "no_curve"]
+    assert data["std"][0] == 0.01 and data["n"][0] == 20
+
+
+def test_a_row_typed_by_hand():
+    rows = _lmr_rows() + [{"x": 1.363, "source": "manual", "manual_y": 1558.0, "curves": []}]
+    data = calibration_data(rows, curve="vale", baseline=0)
+    assert data["y"][3] == 8.0 and data["reasons"][3] is None
+    assert np.isnan(data["std"][3])
+
+
+def test_curves_are_listed_in_the_order_they_first_appear():
+    rows = [_row(1, {"b": 1.0}), _row(2, {"a": 2.0, "b": 3.0})]
+    assert [c["key"] for c in calibration_data(rows, curve="", baseline=None)["curves"]] == ["b", "a"]
+
+
+def test_without_a_chosen_curve_the_first_is_used():
+    assert calibration_data(_lmr_rows(), curve="", baseline=None)["curve"] == "vale"
+
+
+def test_a_baseline_row_without_the_curve_is_an_error():
+    rows = [_row(1.33, {"pico": 1.0})] + _lmr_rows()
+    with pytest.raises(ValueError):
+        calibration_data(rows, curve="vale", baseline=0)
+
+
+def test_rows_in_different_units_are_not_mixed():
+    rows = _lmr_rows()
+    rows[1]["unit"] = "pm"
+    with pytest.raises(ValueError):
+        calibration_data(rows, curve="vale", baseline=0)
+
+
 # ── Options saved in the project ─────────────────────────────────────────────
 
 def test_options_defaults_and_validation():
     opts = resolve_calibration_options({})
-    assert opts["degree"] == 1 and opts["text"] == ""
-    assert resolve_calibration_options({"degree": "2", "x_unit": "RIU"})["degree"] == 2
+    assert opts["degree"] == 1 and opts["points"] == [] and opts["baseline"] is None
+    opts = resolve_calibration_options({"degree": "2", "x_unit": "RIU", "points": _lmr_rows(), "baseline": 1})
+    assert opts["degree"] == 2 and opts["baseline"] == 1 and len(opts["points"]) == 3
     with pytest.raises(ValueError):
         resolve_calibration_options({"degree": "7"})
+
+
+def test_typed_x_with_decimal_comma_and_empty_x():
+    opts = resolve_calibration_options({"points": [_row("1,333", {"vale": 1550.0}), _row("", {"vale": 1.0})]})
+    assert opts["points"][0]["x"] == 1.333 and opts["points"][1]["x"] is None
+
+
+def test_a_baseline_past_the_last_row_is_dropped():
+    assert resolve_calibration_options({"points": _lmr_rows(), "baseline": 5})["baseline"] is None
+
+
+def test_unknown_point_fields_are_dropped():
+    opts = resolve_calibration_options({"points": [{**_row(1, {"a": 1.0}), "evil": {"x": 1}}]})
+    assert "evil" not in opts["points"][0]

@@ -1638,28 +1638,90 @@ def test_language_can_be_chosen_before_opening_a_project(app):
     expect(app.locator("#status-text")).to_have_text('Project "Gate": add the time-series files.')
 
 
-def test_pasted_calibration_data_is_fitted_and_kept_with_the_project(app, data_dir):
+def test_typed_calibration_rows_are_fitted_and_kept_with_the_project(app, data_dir):
     novo_projeto(app, "Calibração")
     app.click("#tab-calib")
-    # Hand-calculated line (tests/test_calibration.py): intercept 1.1, slope 1.1,
-    # R² = 1 − 2.7/8.75 = 0.691429; a header and one unreadable line
-    app.fill("#calib-text", "n\tλ\n0\t1\n1\t3\n2\t2\nxx\t9\n3\t5")
-    expect(app.locator("#calib-equation")).to_have_text("λ = 1,1 + 1,1 · n")
+    expect(app.locator("#calib-empty")).to_be_visible()
+    # Hand-calculated line (tests/test_calibration.py): x = 0..3, y = 1, 3, 2, 5
+    # give slope 1.1 and R² = 1 − 2.7/8.75 = 0.691429; with the first row as
+    # baseline, y = 0, 2, 1, 4 and the intercept is 1.1 − 1 = 0.1
+    for x, y in [("0", "1"), ("1", "3"), ("2", "2"), ("", "9"), ("3", "5")]:
+        app.click("#btn-calib-add")
+        linha = app.locator("#calib-rows tr").last
+        linha.locator(".calib-x").fill(x)
+        linha.locator(".calib-manual-y").fill(y)
+    expect(app.locator("#calib-equation")).to_have_text("Δy = 0,1 + 1,1 · x")
     expect(app.locator(".calib-measure", has_text="R²").first).to_contain_text("0,691429")
-    expect(app.locator("#calib-status")).to_contain_text("4 de 5 linhas usadas")
-    expect(app.locator("#calib-table .calib-unused")).to_have_count(1)
-    expect(app.locator("#calib-plot .scatterlayer .trace")).to_have_count(2)   # pontos e curva
+    expect(app.locator("#calib-status")).to_contain_text("4 de 5 linhas no ajuste")
+    expect(app.locator("#calib-rows .calib-unused")).to_have_count(1)
+    expect(app.locator("#calib-rows tr").nth(1).locator(".calib-y")).to_have_text("2")
+    expect(app.locator("#calib-plot .scatterlayer .trace")).to_have_count(2)   # points and curve
 
+    app.locator("#calib-rows tr").nth(2).locator(".calib-base").check()        # y = −1, 1, 0, 3
+    expect(app.locator("#calib-equation")).to_have_text("Δy = −0,9 + 1,1 · x")
+    app.uncheck("#calib-baseline-on")                                         # absolute values
+    expect(app.locator("#calib-equation")).to_have_text("y = 1,1 + 1,1 · x")
+    expect(app.locator(".calib-measure", has_text="R²").first).to_contain_text("0,691429")
+
+    app.locator("#calib-rows tr").nth(3).locator(".calib-remove").click()
+    expect(app.locator("#calib-rows tr")).to_have_count(4)
     app.select_option("#calib-degree", "2")
     expect(app.locator("#calib-coefficients tbody tr")).to_have_count(3)
     expect(app.locator("#save-state")).to_contain_text("salvo às")
     salvo = projeto_no_disco(data_dir, "Calibração")["calibration"]
-    assert salvo["degree"] == 2 and salvo["text"].startswith("n\tλ\n0\t1")
+    assert salvo["degree"] == 2 and salvo["baseline"] is None
+    assert [(p["x"], p["manual_y"]) for p in salvo["points"]] == [(0, 1), (1, 3), (2, 2), (3, 5)]
 
     app.reload()
     app.locator("#gate-projects .gate-row", has_text="Calibração").click()
     expect(app.locator("#project-gate")).to_be_hidden()
     app.click("#tab-calib")
-    expect(app.locator("#calib-text")).to_have_value("n\tλ\n0\t1\n1\t3\n2\t2\nxx\t9\n3\t5")
+    expect(app.locator("#calib-rows tr")).to_have_count(4)
+    expect(app.locator("#calib-rows tr").nth(3).locator(".calib-x")).to_have_value("3")
+    expect(app.locator("#calib-baseline-on")).not_to_be_checked()
     expect(app.locator("#calib-degree")).to_have_value("2")
     expect(app.locator("#calib-coefficients tbody tr")).to_have_count(3)
+
+
+def test_stretches_of_both_tabs_become_calibration_rows(pasta_lmr, app):
+    novo_projeto(app, "Sensibilidade")
+    adicionar_serie(app, "ensaio_a.asc")
+    app.keyboard.press("m")
+    arrastar_no_grafico(app, 1 / 3, 1 / 2)
+    expect(app.locator("#selection-table tbody tr")).to_have_count(3)
+    app.click("#btn-selection-calib")
+    expect(app.locator("#selection-note")).to_contain_text("linha 1 da Calibração")
+    arrastar_no_grafico(app, 0.6, 0.8)
+    expect(app.locator("#selection-range")).to_contain_text("Δt")
+    app.click("#btn-selection-calib")
+    expect(app.locator("#selection-note")).to_contain_text("linha 2 da Calibração")
+
+    app.click("#tab-calib")
+    linhas = app.locator("#calib-rows tr")
+    expect(linhas).to_have_count(2)
+    expect(linhas.first.locator(".calib-source")).to_contain_text("ensaio_a.asc")
+    expect(app.locator("#calib-curve option")).to_have_count(3)                # one per channel
+    expect(app.locator("#calib-curve")).to_have_value("CH_1 Sensor_1")
+    expect(app.locator("#calib-rows .calib-unused")).to_have_count(2)        # no x yet
+    linhas.nth(0).locator(".calib-x").fill("20")
+    linhas.nth(1).locator(".calib-x").fill("30")
+    expect(app.locator("#calib-status")).to_contain_text("2 de 2 linhas no ajuste")
+    expect(linhas.first.locator(".calib-y")).to_have_text("0")                 # the baseline row
+    media = linhas.nth(1).locator(".calib-mean").inner_text()
+    assert media != "—"
+
+    # a range of the Spectra evolution, with its tracks, in another unit of y
+    app.click('#tabs .tab[data-tab="spectra"]')
+    app.locator("#spectra-empty-files .empty-folder").click()
+    preparar_lmr(app)
+    expect(app.locator("#evolution-status")).to_contain_text("3 espectro(s)")
+    app.click("#btn-evo-select")
+    x2, y = pixel_do_arquivo(app, 1)
+    x3, _ = pixel_do_arquivo(app, 2)
+    arrastar_entre(app, (x2 - 8, y), (x3 + 8, y))
+    expect(app.locator("#evo-selection-stats table")).to_be_visible()
+    app.click("#btn-evo-sel-calib")
+    expect(app.locator("#spectra-status")).to_contain_text("linha 3 da Calibração")
+    app.click("#tab-calib")
+    expect(linhas).to_have_count(3)
+    expect(linhas.nth(2).locator(".calib-source")).to_contain_text("λ")
